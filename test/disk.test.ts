@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { lookupJudoPackage } from "@compdesk/sport-judo";
 import { Hall } from "../src/hall.ts";
 import { Store } from "../src/store.ts";
 import { decode, encode, otherFormat, reader, TYPE, unpackScore, type Message } from "../src/wire.ts";
@@ -150,4 +151,29 @@ test("a broken package never replaces a good one; an empty mat does", () => {
   assert.equal(hall.view(1).current, null);
   hall.setMe({ ...ME, judoshiaiMats: [2] });
   assert.equal(hall.view(1).stop, "mode-off");
+});
+
+test("a new match time holds from the next match; the one on the timer keeps its own, also in the verdict", () => {
+  const { hall, dir } = ready();
+  const timed = (digest: string, id: string) => {
+    const pkg = lookupJudoPackage(id, "1.0.0");
+    assert.ok(pkg);
+    const p = stored(1, digest);
+    for (const c of p.package.categories) c.rules = { id: pkg.id, version: pkg.version, checksum: pkg.checksum };
+    return p;
+  };
+  assert.equal(hall.setPackage(1, timed("two", "ijf-sor-120s")), null);
+  const first = hall.serve(1);
+  assert.equal(nextMatch(1, first)["match_time"], 120);
+  assert.equal(hall.setPackage(1, timed("three", "ijf-sor-180s")), null);
+  const again = new Hall(new Store(dir)).serve(1);
+  assert.equal(again?.slot, first?.slot);
+  assert.equal(nextMatch(1, again)["match_time"], 120);
+  // Two minutes with a waza-ari: over for this match.
+  hall.take(first?.slot ?? 0, "JudoTimer", score({ wazaAri: 1 }, {}, { seconds: 120 }));
+  const next = hall.serve(1);
+  assert.notEqual(next?.slot, first?.slot);
+  assert.equal(nextMatch(1, next)["match_time"], 180);
+  hall.take(next?.slot ?? 0, "JudoTimer", score({ wazaAri: 1 }, {}, { seconds: 120 }));
+  assert.equal(hall.view(1).undecided[0]?.matchId, "C1#m2");
 });

@@ -149,15 +149,19 @@ export class Hall {
     const now = ready[at];
     if (now === undefined) return only(out);
     const c = category(now);
-    const rules = c === undefined ? null : rulesOf(c.rules);
-    if (c === undefined || rules === null) return only({ ...out, stop: "unknown-rules" });
+    // A match already given to a timer keeps the rules it was given, and is judged by them: a new
+    // match time holds from the next match on.
+    const given = [...this.slots.values()].find((x) => x.mat === mat && fits(now, x));
+    const ref = given?.rules ?? c?.rules;
+    const rules = ref === undefined ? null : rulesOf(ref);
+    if (c === undefined || ref === undefined || rules === null) return only({ ...out, stop: "unknown-rules" });
     const after = ready.filter((i) => i !== now)[0];
     if (after !== undefined)
       out.next = { category: category(after)?.name ?? "", white: person(after, "white"), blue: person(after, "blue") };
     out.current = { matchId: now.match.id, category: c.name, white: person(now, "white"), blue: person(now, "blue"), rules };
     return {
       view: out,
-      slot: { matchId: now.match.id, digest: stored.digest, rules: c.rules, white: idOf(now, "white"), blue: idOf(now, "blue") },
+      slot: { matchId: now.match.id, digest: given?.digest ?? stored.digest, rules: ref, white: idOf(now, "white"), blue: idOf(now, "blue") },
     };
   }
 
