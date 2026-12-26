@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The followed competition all the way to CompDesk (S2.38): the real JudoShiai, our program and a
 // local cloud on PostgreSQL, each in its own container. Results come in as a JudoTimer sends them.
-// Usage: COMPDESK=../compdesk node e2e/followCloud.mjs [keep]
+// Usage: COMPDESK=../compdesk node e2e/followCloud.mjs [keep] [live]
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import * as lab from "./lab.mjs";
-const { d, N, ok, out, quiet, say, sleep, sql, status, table, until } = lab;
+const { ask, d, N, ok, out, quiet, say, sleep, sql, status, table, until } = lab;
 
 const source = path.resolve(process.env.COMPDESK ?? path.resolve(lab.here, "../compdesk"));
 const [WAN, CLOUD, DB] = ["hall-follow-wan", "hall-follow-cloud", "compdesk_hall_follow"];
@@ -87,6 +87,54 @@ try {
   say(`      program "${v.program}", ${v.classes.length} classes; mats ${JSON.stringify(v.mats.map((m) => [m.mat, m.next.length]))}`);
   ok("the next matches of both mats are there", v.mats.length === 2 && v.mats.every((m) => m.next.length > 0));
 
+  // The score while it happens (S2.35), from a real JudoTimer.
+  const t1 = lab.timer(1);
+  await t1.start();
+  await t1.window();
+  const live = async () => (await api("GET", `/events/${eventId}/followed/live`)).mats.find((m) => m.mat === 1);
+  await until("the hall listens to the timer, and it has its match", async () => ((m) => m?.link === "up" && m.match !== null)((await status()).mats.find((m) => m.mat === 1)));
+  await sleep(1000);
+  await t1.focus();
+  await t1.clock(true);
+  // The first match has no time in the timer.
+  await sleep(1200);
+  await t1.clock(false);
+  await t1.key("F1");
+  await t1.confirm();
+  await t1.focus();
+  await t1.clock(true);
+  const on = await until("the match is live in the cloud", async () => ((x) => (x?.phase === "live" && x.running ? x : null))(await live()), 20);
+  const line = (await ask({ op: "matches", tatami: 1 }))[0];
+  const cat = (await sql(`select "index" from categories where category='${line.category}' and deleted=0`))[0];
+  ok("the match on the mat is the first in JudoShiai's own list", on.class === Number(cat[0]) && on.number === Number(line.number), JSON.stringify([on, line]));
+  const waits = [];
+  for (const k of ["F6", "F2", "F6"]) {
+    const before = JSON.stringify([(await live()).first, (await live()).second]);
+    const from = Date.now();
+    await t1.x("xdotool", "key", k);
+    const pressed = Date.now();
+    await until(`${k} is seen`, async () => ((x) => JSON.stringify([x?.first, x?.second]) !== before)(await live()), 5);
+    waits.push(`${Date.now() - pressed}-${Date.now() - from}`);
+  }
+  say(`      from the key to the cloud, ms: ${waits.join(", ")}`);
+  const c1 = await live();
+  await sleep(3000);
+  const c2 = await live();
+  ok("the clock goes in the cloud", c1.clock - c2.clock >= 2 && c1.clock - c2.clock <= 4, `${c1.clock} ${c2.clock}`);
+  await t1.shot("live-timer");
+  say(`      ${JSON.stringify(c2)}`);
+  await d("network", "disconnect", WAN, N.hall);
+  await until("no old score without internet", async () => (await live())?.phase === "lost", 14);
+  ok("the hall is silent: in progress, without a score", (await live()).first === undefined);
+  await d("network", "connect", WAN, N.hall);
+  await until("the score is back", async () => (await live())?.phase === "live", 15);
+  ok("the score is back by itself", true);
+  await d("kill", N.t(1));
+  await until("the timer is gone", async () => (await live())?.phase === "lost", 14);
+  ok("the timer died: in progress, without a score", true);
+
+  // `live` as an argument: only the score.
+  if (!process.argv.includes("live")) {
   for (const n of [1, 2, 3, 4]) await result(1, 10001, n, n % 2 ? "first" : "second");
   await same("four results");
   await result(1, 10001, 2, "first");
@@ -161,13 +209,17 @@ try {
     say(`      JudoShiai gives ${theirs.size} places`);
   }
 
+  }
   const kept = await d("exec", "compdesk-postgres", "pg_dump", "-U", "compdesk", "-d", DB, "--data-only");
   ok("no child's last name and no year of birth is in the cloud", !/LILLPROV|PROVDOTTER|MÖNSTER|TESTLUND|DEMOBERG|"born"/.test(kept) && kept.includes("PROVNAMN") && kept.includes("Cleo"));
+  if (!process.argv.includes("live")) {
   const log = await psql(DB, "select action, count(*) from audit_log where action like 'followed.%' group by 1 order by 1");
   ok("the correction is in the log", /followed\.corrected\|[1-9]/.test(log) && /followed\.started\|1/.test(log), log);
   say(`      ${log.replaceAll("\n", ", ")}`);
+  }
 } catch (e) {
   console.error(e);
+  await lab.timer(1).shot("stopped-timer").catch(() => {});
   process.exitCode = 1;
 } finally {
   fs.writeFileSync(path.join(out, "hall.log"), await quiet("logs", N.hall));

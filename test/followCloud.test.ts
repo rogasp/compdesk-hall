@@ -4,12 +4,14 @@ import fs from "node:fs";
 import http from "node:http";
 import { test, type TestContext } from "node:test";
 import type { AddressInfo } from "node:net";
-import { emptyState, isChild } from "../src/follow.ts";
+import { emptyState, Follow, isChild } from "../src/follow.ts";
 import { reading } from "../src/followCloud.ts";
+import { MatsNow, type LiveMat } from "../src/followLive.ts";
 import { followStatusServer } from "../src/followStatus.ts";
 import { Listening } from "../src/listening.ts";
 import { folder, until } from "./help.ts";
-import { FakeProgram, LiveTimer } from "./listen.help.ts";
+import { clockBytes, FakeProgram, labelBytes, LiveTimer, matchBytes, matchLabel, named, type Who } from "./listen.help.ts";
+import type { Label } from "../src/wire.ts";
 
 type Content = { class: number; name: string; athletes: { first: string; last: string; child: boolean }[]; matches: { winner: number | null; points: number; first: number | null }[] };
 type Body = { run: string; call: number; program: string; hall: { faults: { code: string }[] }; classes: { class: number; digest: string }[] | null; changed: { digest: string; content: Content }[] };
@@ -19,6 +21,7 @@ class FakeCloud {
   readonly server: http.Server;
   readonly has = new Map<number, { digest: string; content: Content }>();
   readonly calls: Body[] = [];
+  readonly live: { run: string; call: number; mats: LiveMat[]; at: number }[] = [];
   answer: number | "hang-up" = 200;
   unreadable = "";
   constructor() {
@@ -31,6 +34,10 @@ class FakeCloud {
         if (req.url === "/api/devices/pair") return say((JSON.parse(text) as { code: string }).code === "ABC123" ? 201 : 400, { token: "t", deviceId: "d", eventId: "e" });
         if (this.answer !== 200) return say(this.answer, {});
         assert.equal(req.headers.authorization, "Bearer t");
+        if (req.url === "/api/device/followed/live") {
+          this.live.push({ ...(JSON.parse(text) as { run: string; call: number; mats: LiveMat[] }), at: Date.now() });
+          return say(200, { outcome: "saved" });
+        }
         const b = JSON.parse(text) as Body;
         this.calls.push(b);
         if (this.unreadable !== "" && b.changed.some((c) => c.content.name === this.unreadable)) return say(400, {});
@@ -48,6 +55,7 @@ const PEOPLE = [{ last: "PROVNAMN", first: "Örjan", club: "Testbyns Judo", born
 async function hall(t: TestContext) {
   const [program, timer, cloud, data] = [new FakeProgram(PEOPLE), new LiveTimer(), new FakeCloud(), folder()];
   program.tables.matches.push(["10001", "1", "1", "2", "0", "0", "0", "0"]);
+  timer.hello = [clockBytes(5, 240)];
   const at = await cloud.listen();
   const ports = { questions: await program.listen(), live: await timer.listen() };
   const open: Listening[] = [];
@@ -65,7 +73,7 @@ async function hall(t: TestContext) {
   });
   const h = start();
   h.change("127.0.0.1", null, "1=127.0.0.1");
-  return { h, start, program, cloud, data, codes: () => h.core.faults.map((f) => f.code) };
+  return { h, start, program, timer, cloud, data, codes: () => h.core.faults.map((f) => f.code) };
 }
 const won = (first: number) => ["10001", "1", "1", "2", first ? "65536" : "0", first ? "0" : "65536", first ? "10" : "0", first ? "0" : "10"];
 
@@ -172,4 +180,48 @@ test("names: an unknown age is a child's, and broken text is mended", () => {
 
 test("under 13 by the year of birth: a child through the year they turn 13", () => {
   assert.deepEqual([2013, 2014, 2015, 0].map((born) => isChild(born, 2027)), [false, true, true, true]);
+});
+
+const lines = (n: number) => [{ category: "Trial A8", number: n, ...Object.fromEntries(PEOPLE.map((p, i) => [`comp${String(i + 1)}`, { last: p.last, first: p.first, club: p.club, country: "SWE" }])) }];
+
+test("the score goes to CompDesk as it happens, by the match's number and without any name", async (t) => {
+  const x = await hall(t);
+  x.program.queue[1] = lines(4);
+  const [a, b] = PEOPLE as unknown as [Who, Who];
+  await x.h.pair("ABC123");
+  await until(() => x.h.cloud?.state === "online" && x.h.core.state.boards[1]?.link === "up" && x.h.core.state.queue[1]?.length === 1, 12_000);
+  const live = () => x.cloud.live.at(-1)?.mats[0];
+  x.timer.send(matchBytes(5, "Trial A8", a, b), labelBytes(5, 131));
+  await until(() => live()?.phase === "next");
+  x.timer.send(labelBytes(5, 132), clockBytes(5, 200), labelBytes(5, 138, [0, 1, 0, 0, 0, 0, 0, 1, 0, 0]));
+  await until(() => live()?.phase === "live");
+  const m = live();
+  assert.deepEqual([m?.mat, m?.class, m?.number], [1, 10001, 4]);
+  assert.ok(m?.phase === "live" && m.first[1] === 1 && m.clock === 200);
+  // Nothing new: only a sign of life each fourth second.
+  const calls = x.cloud.live.length;
+  await new Promise((done) => setTimeout(done, 2_500));
+  assert.ok(x.cloud.live.length - calls <= 1);
+  // A match that JudoShiai's list does not have is not guessed.
+  x.program.queue[1] = [];
+  await until(() => x.cloud.live.at(-1)?.mats.length === 0, 8_000);
+  assert.doesNotMatch(JSON.stringify(x.cloud.live), /PROVNAMN|Örjan|PÅHITT|Ada|Judo/);
+  assert.ok(x.cloud.live.every((c, i) => i === 0 || c.call > (x.cloud.live[i - 1]?.call ?? 0)));
+});
+
+test("the winner is told by the match that was won, also when it has left the list", () => {
+  const f = new Follow("first", emptyState(0));
+  const mats = new MatsNow();
+  const [one, two] = PEOPLE as unknown as [Who, Who];
+  const [a, b] = [named(one), named(two)];
+  f.take({ t: 0, k: "classes", changed: [{ index: 10001, name: "Trial A8", mat: 1, group: 1, system: 3, table: 0, count: 8 }], gone: [] });
+  f.take({ t: 0, k: "queue", mat: 1, queue: [{ category: "Trial A8", number: 4, first: a, second: b }] });
+  f.take({ t: 0, k: "timer", mat: 1, up: true, format: 5 });
+  const say = (label: Label) => f.take({ t: 1_000, k: "label", mat: 1, label });
+  say(matchLabel("Trial A8", one, two));
+  say({ is: "points", first: [1, 0, 0, 0], second: [0, 0, 0, 0] });
+  assert.equal(mats.read(f, 1_000)[0]?.phase, "live");
+  say({ is: "winner", side: 1 });
+  f.take({ t: 1_100, k: "queue", mat: 1, queue: [] });
+  assert.deepEqual(mats.read(f, 1_200), [{ mat: 1, class: 10001, number: 4, phase: "win", winner: 1, method: "ippon" }]);
 });

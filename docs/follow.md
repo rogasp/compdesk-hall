@@ -53,7 +53,10 @@ code on the status page, and only while the competition in CompDesk is set to fo
   is not known, have the first name only, or as `--children` says. **The name is shortened
   here, before it is sent.** Never a year of birth, only that the athlete counts as a child.
   JudoShiai has only the year, so one who turns 13 this year counts as a child until next year;
-- this program's version and its fault codes, every 15 seconds.
+- this program's version and its fault codes, every 15 seconds;
+- the score on each mat while it happens: the category's and the match's number, points, clock and
+  hold. Never a name. At once when the score changes, once a second while a clock runs, and
+  every four seconds otherwise. A match that is not in JudoShiai's list of the mat is left out.
 
 Nothing is sent twice without need, and nothing waits in a queue: each call lists every category
 with a digest, CompDesk says which it lacks, and those are sent. So without internet the hall goes

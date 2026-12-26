@@ -12,6 +12,7 @@ import { FAULTS, type Code } from "./faults.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
 import { FollowCloud, reading } from "./followCloud.ts";
+import { LiveSender, MatsNow } from "./followLive.ts";
 import { emptyState, Follow, type Children, type Input, type Match } from "./follow.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
@@ -54,6 +55,7 @@ export class Listening {
   private readonly options: Options;
   /** Null = this hall does not use our cloud. */
   readonly cloud: FollowCloud | null;
+  private readonly live: LiveSender | null;
   private readonly cloudAt: string;
   private pairing: Pairing | null = null;
   private news = true;
@@ -91,6 +93,8 @@ export class Listening {
         this.log.write(`cloud-${state}`);
       },
     );
+    const mats = new MatsNow();
+    this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => mats.read(this.core, Date.now()));
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -113,6 +117,7 @@ export class Listening {
     clearInterval(this.timer);
     this.finder.close();
     this.cloud?.close();
+    this.live?.close();
     this.program?.close();
     for (const l of this.links.values()) l.close();
     this.log.write("stop");
