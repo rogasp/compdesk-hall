@@ -7,7 +7,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { call, CloudError } from "./cloud.ts";
-import { isChild, shownName, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
+import { CHILD_AGE, isChild, shownName, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
 import type { Pairing } from "./store.ts";
 import { unpackScore } from "./wire.ts";
 
@@ -27,7 +27,7 @@ export type Sent = { class: number; digest: string; content: unknown };
 export type Reading = { classes: Sent[]; mats: { mat: number; next: { class: number; number: number }[] }[] };
 
 /** Every class with its athletes and matches, the names of children already shortened. */
-export function reading(s: Snapshot, children: Children, year: number): Reading {
+export function reading(s: Snapshot, children: Children, year: number, childAge = CHILD_AGE): Reading {
   const matches = new Map<number, Match[]>();
   for (const m of Object.values(s.matches)) matches.set(m.category, [...(matches.get(m.category) ?? []), m]);
   const entered = new Map<string, number[]>();
@@ -37,11 +37,11 @@ export function reading(s: Snapshot, children: Children, year: number): Reading 
     const own = (matches.get(c.index) ?? []).sort((a, b) => a.number - b.number);
     const who = new Set([...(entered.get(c.name) ?? []), ...own.flatMap((m) => [m.first, m.second])]);
     const content = {
-      class: c.index, name: text(c.name), mat: c.mat, group: c.group, system: c.system, table: c.table, count: c.count,
+      class: c.index, name: text(c.name), mat: c.mat, group: c.group, system: c.system, table: c.table, count: c.count, childAge,
       athletes: [...who].sort((a, b) => a - b).flatMap((index) => {
         const a = s.athletes[index];
         if (a === undefined) return [];
-        const child = isChild(a.born, year);
+        const child = isChild(a.born, year, childAge);
         const { first, last } = shownName(a, child, children);
         return [{ id: a.index, first: text(first), last: text(last), club: text(a.club), country: text(a.country), child }];
       }),
@@ -65,7 +65,9 @@ export function reading(s: Snapshot, children: Children, year: number): Reading 
 }
 
 export type FollowCloudState = "not-paired" | "starting" | "online" | "offline" | "ended" | "not-following";
-type Answer = { outcome: "saved" | "old"; missing: number[] };
+/** What the organiser chose in CompDesk. Null = nothing yet. */
+export type Chosen = { children: Children; childAge: number; stream: boolean; open: boolean; url: string | null };
+type Answer = { outcome: "saved" | "old"; missing: number[]; settings?: Chosen | null };
 export type Now = { program: string; version: string; faults: Fault[] };
 
 export class FollowCloud {
@@ -77,6 +79,7 @@ export class FollowCloud {
   private readonly pairing: () => Pairing | null;
   private readonly now: () => Now;
   private readonly told: (state: FollowCloudState) => void;
+  onChosen: (x: Chosen) => void = () => {};
   private latest: Reading | null = null;
   /** What the cloud has, as far as we know. Null = ask it. */
   private has: Map<number, string> | null = null;
@@ -114,6 +117,15 @@ export class FollowCloud {
     this.refused.clear();
     this.wait = 0;
     this.set("starting");
+  }
+
+  /** Another competition from now on. */
+  forget(): void {
+    this.latest = null;
+  }
+  /** The cloud has everything of the newest reading. */
+  get whole(): boolean {
+    return this.state === "online" && this.latest !== null && this.latest.classes.every((c) => this.has?.has(c.class) === true || this.refused.has(c.class));
   }
 
   private set(state: FollowCloudState): void {
@@ -189,7 +201,10 @@ export class FollowCloud {
     const once = (some: readonly Sent[]) =>
       call<Answer>(p.cloud, p.token, "POST", "/device/followed", { run: this.run, call: ++this.calls, ...head, changed: some.map(({ digest, content }) => ({ digest, content })) });
     try {
-      return new Set((await once(batch)).missing);
+      const answer = await once(batch);
+      // Not when another competition was chosen meanwhile.
+      if (answer.settings != null && p === this.pairing()) this.onChosen(answer.settings);
+      return new Set(answer.missing);
     } catch (e) {
       if (!(e instanceof CloudError) || (e.status !== 400 && e.status !== 413) || batch.length === 0) throw e;
       const [only] = batch;

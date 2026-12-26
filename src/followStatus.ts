@@ -3,6 +3,8 @@
 import http from "node:http";
 import { FAULTS, type Code } from "./faults.ts";
 import { door, type Door } from "./door.ts";
+import fs from "node:fs";
+import { Guide } from "./guide.ts";
 import type { Listening, Step } from "./listening.ts";
 import { hallOnly } from "./hallNet.ts";
 
@@ -35,7 +37,7 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
       const on = core.matchOn(mat);
       return {
         mat, address: b?.address ?? null, version: s.found.find((f) => f.program === "JudoTimer" && f.mat === mat && f.address === b?.address)?.version ?? null, link: b?.link ?? "none", format: b?.format ?? null, heard: b?.heard ?? 0,
-        match: on === null ? null : { category: on.category, number: on.number }, view: core.view(mat, t), watching: strip.watching.get(mat) ?? 0,
+        match: on === null ? null : { category: on.category, number: on.number }, view: hall.view(mat, t), watching: strip.watching.get(mat) ?? 0,
       };
     }),
     faults: [...core.faults, ...(strip.ok ? [] : [{ code: "STRIP-1" as const, mat: 0, since: s.started }])].map((f) => ({ ...f, cause: FAULTS[f.code][0], remedy: FAULTS[f.code][1] })),
@@ -97,9 +99,28 @@ ${s.cloud === null ? "" : `<p><b>CompDesk:</b> <span class="${s.cloud.state === 
 <p><small>Put the address in OBS as a browser source, 1920 × 1080. Other computers in the hall can open these pages and nothing else here.${s.strip.addresses.length > 1 ? ` This computer has more than one address: ${s.strip.addresses.map(esc).join(", ")}.` : ""}</small></p>`;
 }
 
+const GUIDE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title><link rel="stylesheet" href="/guide.css"><body><main id="view"></main><script type="module" src="/guide.js"></script></body></html>`;
+const GUIDE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'" };
+const FONTS = ["barlow-condensed-latin-700", "barlow-condensed-latin-ext-700", "inter-latin-500", "inter-latin-ext-500", "inter-latin-600", "inter-latin-ext-600"];
+const GUIDE_FILES: Record<string, readonly [type: string, file: string]> = {
+  "/guide.js": ["text/javascript; charset=utf-8", "page/guide.js"],
+  "/guideTexts.js": ["text/javascript; charset=utf-8", "page/guideTexts.js"],
+  "/guide.css": ["text/css; charset=utf-8", "page/guide.css"],
+  ...Object.fromEntries(FONTS.map((f) => [`/${f}.woff2`, ["font/woff2", `../vendor/fonts/${f}-normal.woff2`] as const])),
+};
+function read(req: http.IncomingMessage, then: (body: string) => void): void {
+  let body = "";
+  req.on("data", (d: Buffer) => {
+    body += d.toString();
+    if (body.length > 4000) req.destroy();
+  });
+  req.on("end", () => then(body));
+}
+
 export function followStatusServer(hall: Listening, strip: () => StripInfo, guard: Door = door(undefined)): http.Server {
   let message = "";
   let steps: Step[] | null = null;
+  const guide = hall.cloud === null ? null : new Guide(hall);
   const send = (res: http.ServerResponse, code: number, type: string, body: string, extra = {}) =>
     void res.writeHead(code, {
       "content-type": type, "cache-control": "no-store", "x-frame-options": "DENY",
@@ -129,23 +150,47 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
     const info = strip();
     const seen = /^[a-z0-9.-]+$/i.test(host) && host !== "localhost" && host !== "127.0.0.1" ? { ...info, addresses: [host, ...info.addresses.filter((a) => a !== host)] } : info;
     if (req.method === "GET") {
+      const url = (req.url ?? "/").split("?")[0] ?? "/";
+      if (guide !== null) {
+        if (url === "/") return send(res, 200, "text/html; charset=utf-8", GUIDE, GUIDE_HEAD);
+        if (url === "/guide.json") {
+          guide.keep();
+          return send(res, 200, "application/json", JSON.stringify(guide.now(hall.core.mats.map((m) => `http://${seen.addresses[0] ?? "127.0.0.1"}:${String(seen.port)}/mat/${String(m)}`))));
+        }
+        if (url === "/agreement.json") {
+          const lang = new URLSearchParams((req.url ?? "").split("?")[1]).get("lang") ?? "en";
+          return void guide.agreement(lang).then((x) => send(res, 200, "application/json", JSON.stringify(x)), () => send(res, 502, "text/plain", "no answer"));
+        }
+        if (url === "/faults.json") return send(res, 200, "application/json", JSON.stringify(FAULTS));
+        const file = Object.hasOwn(GUIDE_FILES, url) ? GUIDE_FILES[url] : undefined;
+        if (file !== undefined) return void res.writeHead(200, { "content-type": file[0], "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(fs.readFileSync(new URL(file[1], import.meta.url)));
+      }
       const s = followStatusOf(hall, seen);
       if (req.url === "/status.json") return send(res, 200, "application/json", JSON.stringify(s));
       if (req.url === "/now") return send(res, 200, "text/html; charset=utf-8", now(s, s.strip.addresses[0] ?? "127.0.0.1"));
-      if (req.url === "/") {
+      if (url === "/details" || url === "/") {
         const body = page(s, message, steps);
         message = "";
         return send(res, 200, "text/html; charset=utf-8", body);
       }
     }
+    const what = /^\/guide\/([a-z]{1,20})$/.exec(req.url ?? "")?.[1];
+    if (guide !== null && req.method === "POST" && what !== undefined) {
+      if (req.headers.origin !== `http://${req.headers.host ?? ""}`) return send(res, 403, "text/plain", "wrong page");
+      return read(req, (body) => {
+        let x: unknown = null;
+        try {
+          x = JSON.parse(body === "" ? "{}" : body);
+        } catch {
+          // Not ours.
+        }
+        if (typeof x !== "object" || x === null) return send(res, 400, "text/plain", "not understood");
+        void guide.do(what, x as Record<string, unknown>).then((error) => send(res, 200, "application/json", JSON.stringify({ error })));
+      });
+    }
     const action = req.method === "POST" ? actions[req.url ?? ""] : undefined;
     if (action === undefined) return send(res, 404, "text/plain", "not found");
     if (req.headers.origin !== `http://${req.headers.host ?? ""}`) return send(res, 403, "text/plain", "wrong page");
-    let body = "";
-    req.on("data", (d: Buffer) => {
-      body += d.toString();
-      if (body.length > 2000) req.destroy();
-    });
-    req.on("end", () => void Promise.resolve(action(new URLSearchParams(body))).then(() => send(res, 303, "text/plain", "", { location: "/" }), () => send(res, 500, "text/plain", "failed")));
+    read(req, (body) => void Promise.resolve(action(new URLSearchParams(body))).then(() => send(res, 303, "text/plain", "", { location: "/details" }), () => send(res, 500, "text/plain", "failed")));
   }));
 }

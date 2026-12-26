@@ -7,13 +7,14 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { hostname } from "node:os";
+import { Bound } from "./bound.ts";
 import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
-import { FollowCloud, reading } from "./followCloud.ts";
+import { FollowCloud, reading, type Chosen } from "./followCloud.ts";
 import { LiveSender, MatsNow } from "./followLive.ts";
-import { emptyState, Follow, type Children, type Input, type Match } from "./follow.ts";
+import { emptyState, Follow, type Children, type Input, type Match, type StripView } from "./follow.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
 import { matchKey, Program, Refused } from "./program.ts";
@@ -41,6 +42,7 @@ export type Options = {
 const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 const PAIRING = "follow-pairing.json";
+const CHOSEN = "follow-choices.json";
 
 export class Listening {
   readonly core: Follow;
@@ -56,7 +58,10 @@ export class Listening {
   /** Null = this hall does not use our cloud. */
   readonly cloud: FollowCloud | null;
   private readonly live: LiveSender | null;
-  private readonly cloudAt: string;
+  private readonly bound: Bound;
+  /** What the organiser has chosen, as CompDesk said it last. */
+  chosen: Chosen | null = null;
+  readonly cloudAt: string;
   private pairing: Pairing | null = null;
   private news = true;
   private found: Found[] = [];
@@ -70,12 +75,16 @@ export class Listening {
     this.settings = this.load();
     this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
+    this.bound = new Bound(options.data);
     this.cloudAt = options.cloud === "" ? "" : cloudAddress(options.cloud, options.allowHttp);
     if (this.cloudAt !== "") {
       try {
         const had = readFile<Pairing>(options.data, PAIRING);
         // The token of one cloud is never sent to another.
         if (had?.cloud === this.cloudAt) this.pairing = had;
+        // As it was chosen last, also before CompDesk has answered.
+        const chosen = readFile<Chosen>(options.data, CHOSEN);
+        if (this.pairing !== null && chosen !== null) this.chose(chosen, false);
       } catch {
         // Not whole: a new code is needed.
       }
@@ -93,8 +102,9 @@ export class Listening {
         this.log.write(`cloud-${state}`);
       },
     );
+    if (this.cloud !== null) this.cloud.onChosen = (x) => this.chose(x);
     const mats = new MatsNow();
-    this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => mats.read(this.core, Date.now()));
+    this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => (this.other ? [] : mats.read(this.core, Date.now())));
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -137,6 +147,8 @@ export class Listening {
       this.recorder.before(next, this.core.state);
       const out = this.core.take(next);
       this.recorder.after(next, out);
+      // Known before the first match of another competition has been read.
+      if (next.k === "info" && this.pairing !== null && this.bound.isFor(this.pairing.eventId) && !this.bound.isNamed(next.info)) this.here("JS-8", true);
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
       if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
       this.waiting.shift();
@@ -194,17 +206,71 @@ export class Listening {
 
   /** The cloud gets only what belongs together, never the middle of a round of questions. */
   private whole(): void {
-    if (this.cloud === null || !this.news) return;
-    this.news = false;
     const s = this.core.state;
-    this.cloud.read(reading(s, this.options.children, s.info.year ?? new Date().getFullYear()));
+    const p = this.pairing;
+    if (this.cloud === null || p === null) return;
+    // The class list is read last of all when a competition is opened: without one there is nothing to compare.
+    if (Object.keys(s.classes).length === 0) return;
+    const same = !this.bound.isFor(p.eventId) || this.bound.isSame(s);
+    if (same === this.other) this.news = true;
+    this.here("JS-8", !same);
+    if (!same || !this.news) return;
+    this.news = false;
+    try {
+      this.bound.bind(p.eventId, s);
+    } catch {
+      this.here("DISK-1", true);
+    }
+    this.cloud.read(reading(s, this.core.children, s.info.year ?? new Date().getFullYear(), this.core.childAge));
+  }
+  /** Another competition than the chosen one is open in JudoShiai. */
+  get other(): boolean {
+    return this.pairing !== null && this.core.state.here.includes("JS-8");
+  }
+  get shows(): string | null {
+    return this.bound.name;
+  }
+  get pairedTo(): Pairing | null {
+    return this.pairing;
+  }
+  /** What a stream page shows: never another competition, and nothing when the organiser said no. */
+  view(mat: number, t = Date.now()): StripView {
+    return this.other || this.chosen?.stream === false ? { phase: "none" } : this.core.view(mat, t);
+  }
+  /** The one that is open now is the one: it has got another name, or other athletes. */
+  isTheOne(): void {
+    if (this.pairing === null) return;
+    this.bound.bind(this.pairing.eventId, this.core.state);
+    this.news = true;
+    this.here("JS-8", false);
+  }
+  /** The organiser's choices, from CompDesk. */
+  chose(x: Chosen, save = true): void {
+    if (JSON.stringify(x) === JSON.stringify(this.chosen)) return;
+    this.chosen = x;
+    // Every name is made again, on the stream now and in CompDesk at the next reading.
+    if (this.core.children !== x.children || this.core.childAge !== x.childAge) this.news = true;
+    this.core.children = x.children;
+    this.core.childAge = x.childAge;
+    if (!save) return;
+    this.onChange();
+    try {
+      replaceFile(this.options.data, CHOSEN, x);
+    } catch {
+      this.here("DISK-1", true);
+    }
   }
   /** Null = paired; otherwise what to tell the person. */
   async pair(code: string): Promise<string | null> {
     if (this.cloud === null) return "This program was started without CompDesk.";
     try {
       const got = await claim(this.cloudAt, code, `Hall program (${hostname()})`.slice(0, 80));
+      if (this.pairing?.eventId !== got.eventId) {
+        this.cloud.forget();
+        this.here("JS-8", false);
+      }
       this.pairing = got;
+      this.news = true;
       this.cloud.paired();
       replaceFile(this.options.data, PAIRING, got);
       return null;
@@ -296,7 +362,7 @@ export class Listening {
     this.log.write("check", 0, { count: steps.filter((s) => s.state === "ok").length });
     return steps;
   }
-  private async checkProgram(): Promise<Code | null> {
+  async checkProgram(): Promise<Code | null> {
     if (this.program === null) return "JS-1";
     try {
       await this.program.probe();
@@ -307,7 +373,7 @@ export class Listening {
     }
   }
   /** Uses the connection we have: a new one would take another of the timer's four places. */
-  private checkTimer(mat: number): Code | null {
+  checkTimer(mat: number): Code | null {
     const fault = this.core.faults.find((f) => f.mat === mat && f.code !== "TIMER-1");
     if (fault !== undefined) return fault.code;
     if (this.core.state.boards[mat]?.link === "up") return null;
@@ -316,7 +382,7 @@ export class Listening {
 
   report(): Report {
     this.log.write("report");
-    return this.recorder.report(Date.now(), this.options.version, this.options.children, this.log.recent, emptyState(Date.now()));
+    return this.recorder.report(Date.now(), this.options.version, this.core.children, this.log.recent, emptyState(Date.now()));
   }
   /** Saves it in the data folder and says where. Nothing is sent. */
   saveReport(): string {

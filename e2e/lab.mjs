@@ -50,12 +50,12 @@ export const sql = async (cmd) => (await ask({ op: "sql", cmd })).slice(1);
 export const table = () => sql("select category, number, blue, white, blue_score, white_score, blue_points, white_points, deleted, legend, forcedtatami, forcednumber, comment from matches order by category, number");
 
 /** Starts JudoShiai on a copy of the competition. It is the only one that opens the file. */
-export async function startMain(ini = "") {
+export async function startMain(ini = "", file = "start.shi") {
   await quiet("rm", "-f", N.main);
   // In a volume of the container's own, so that nothing on this computer opens the file.
   await d("create", "--name", N.main, "--network", N.net, "-e", "DISPLAY=:9", IMAGE, "sh", "-c",
     `mkdir -p /build/judoshiai /root/.local/share; ln -sfn /js/etc /build/judoshiai/etc; ${ini === "" ? "" : `printf '${ini}' > /root/.local/share/judoshiai.ini; `}Xvfb :9 -screen 0 1280x800x24 & sleep 1; openbox & cd /tmp; exec /build/judoshiai/obj-linux/judoshiai /comp.shi >/tmp/main.log 2>&1`);
-  await d("cp", path.join(out, "start.shi"), `${N.main}:/comp.shi`);
+  await d("cp", path.join(out, file), `${N.main}:/comp.shi`);
   await d("start", N.main);
   if (ini === "") await until("JudoShiai answers", () => ask({ op: "categories" }));
 }

@@ -17,7 +17,7 @@ const ANSWER_MS = 12_000;
 const MAX_ANSWER = 32 * 1024 * 1024;
 
 export const QUESTIONS = {
-  info: `select item, value from info where item in ('Date','NumTatamis','Rules2017','Rules2018')`,
+  info: `select item, value from info where item in ('Competition','Date','NumTatamis','Rules2017','Rules2018')`,
   classes: `select "index", category, tatami, "group", system, numcomp, "table" from categories where deleted&1=0`,
   athletes: `select "index", last, first, club, country, birthyear, category from competitors where deleted&1=0`,
   matches: `select category, number, blue, white, blue_score, white_score, blue_points, white_points from matches where deleted&1=0`,
@@ -144,6 +144,7 @@ export class Program {
   private readonly said = new Map<string, string>();
   private mats: number[] = [];
   private rest = 0;
+  private open = "";
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
   /** How long the slowest answer took lately, for the status page. */
@@ -193,13 +194,26 @@ export class Program {
     this.onNews(x);
   }
 
+  private async info(): Promise<Info> {
+    const info = Object.fromEntries((await this.table("info", ["item", "value"])).map((r) => [r["item"], r["value"]]));
+    const year = /\b(\d{4})\b/.exec(info["Date"] ?? "")?.[1];
+    return {
+      year: year === undefined ? null : Number(year), mats: Number(info["NumTatamis"] ?? 0) || 0, yuko: info["Rules2017"] !== "1" && info["Rules2018"] !== "1",
+      name: info["Competition"] ?? "", date: info["Date"] ?? "",
+    };
+  }
+
   /** One question at a time, never two at once. */
   private async round(): Promise<void> {
     try {
+      // First and last: another competition may be opened in the middle, and then what was read does
+      // not belong together.
+      const info = await this.info();
+      const open = JSON.stringify([info.name, info.date]);
+      if (open !== this.open) this.rest = 0;
+      this.open = open;
+      this.tell({ k: "info", info });
       if (Date.now() - this.rest >= REST_MS) {
-        const info = Object.fromEntries((await this.table("info", ["item", "value"])).map((r) => [r["item"], r["value"]]));
-        const year = /\b(\d{4})\b/.exec(info["Date"] ?? "")?.[1];
-        this.tell({ k: "info", info: { year: year === undefined ? null : Number(year), mats: Number(info["NumTatamis"] ?? 0) || 0, yuko: info["Rules2017"] !== "1" && info["Rules2018"] !== "1" } });
         const classes = (await this.table("classes", ["index", "category", "tatami"])).map(readClass);
         this.mats = [...new Set(classes.map((c) => c.mat))].filter((m) => m > 0).sort((a, b) => a - b);
         const c = this.classes.news(classes);
@@ -212,7 +226,9 @@ export class Program {
       this.tell(m && { k: "matches", ...m });
       for (const mat of this.mats) this.tell({ k: "queue", mat, queue: readQueue(await this.question({ op: "matches", tatami: mat })) });
       this.tell({ k: "program", link: "ok" });
-      if (!this.closed) this.onWhole();
+      const after = await this.info();
+      if (JSON.stringify([after.name, after.date]) !== open) this.rest = 0;
+      else if (!this.closed) this.onWhole();
     } catch (e) {
       const r = e instanceof Refused ? e : new Refused("JS-5", "UNEXPECTED");
       this.tell({ k: "program", link: r.code, ...(r.error === null ? {} : { error: r.error }) });

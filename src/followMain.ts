@@ -24,7 +24,7 @@ if (o.children !== "first" && o.children !== "full" && o.children !== "none") th
 const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 const hall = new Listening({ data: o.data, children: o.children, version, password: process.env["JUDOSHIAI_PASSWORD"], cloud: o.cloud, allowHttp: o["allow-http"], internet: ["1.1.1.1:443", "8.8.8.8:443"] });
 
-const strip = new Strip((mat) => hall.core.view(mat, Date.now()));
+const strip = new Strip((mat) => hall.view(mat));
 hall.onChange = () => strip.update();
 const port = Number(o["strip-port"]);
 const stripOk = await strip.listen(port).then(() => true, () => false);

@@ -8,7 +8,9 @@ ADR-0031 in CompDesk's own repository.
 npm run follow
 ```
 
-Open <http://localhost:4380> on the same computer. It is its own start: JudoShiai
+Open <http://localhost:4380> on the same computer. With `--cloud` the guide opens there; the
+technical page (settings, check, log, error report) is at `/details`. Without `--cloud` it is
+the first page. It is its own start: JudoShiai
 mode (`npm start`) works as before and shares none of its data folder.
 
 | Option                 | Meaning                                                                          |
@@ -42,15 +44,48 @@ The status page (4380) answers only to this computer, unless `HALL_CODE` is set:
 then anyone on the hall's network who has the code can open it. The code goes over
 the network without encryption. With `HALL_NET` both ports answer that network only.
 
+## The guide
+
+From a computer with JudoShiai to a published live page, in five languages: find JudoShiai, sign in
+with a code by mail (or send in a new club, which may have to be approved), choose what is shown and
+how children are named, accept the agreement, test, publish. Until the choices and the agreement are
+saved, nothing about the competition or its athletes leaves the hall. The test looks at real things:
+that JudoShiai answers, which timers are connected, that CompDesk has every category, and that the
+live page has as many matches as JudoShiai. A missing timer does not stop it.
+
+Afterwards the same address shows the day: what works, what does not, the live page's address and
+the addresses for the stream. Changing, closing and opening ask for a sign-in, because it is a
+person who decides. The sign-in is kept in memory only, ends when the page is published and when
+the program stops. While somebody is signed in, anyone who can open the page acts as that person:
+with `HALL_CODE`, that is everyone who has the code.
+
+What the organiser changes in CompDesk, for example on the phone, reaches this program within
+15 seconds. The last choices are kept in `follow-choices.json`, so that they hold also when the
+program starts without internet. They go before `--children`.
+
+## Another competition is open
+
+The chosen competition is remembered in `follow-competition.json`: its name, its date, and digests
+of its athletes. If JudoShiai has another one open, **nothing of it is sent or shown** (JS-8). The
+live page keeps the last from the right one, and all goes on by itself when that one is open again,
+also after a restart. A copy of the same file counts as the same competition. Two files with the
+same name and date are told apart by their athletes, when both have at least eight and fewer than a
+fifth are in both. The page has two ways on: show the open one instead (its own page and its own
+agreement), or say that it is the same competition with a new name.
+
+What is on a mat comes straight from the timers, and is stopped when JudoShiai's own answer, asked
+for each second, tells the new name. With the same name and date it is stopped when the athletes
+have been read, which can take some seconds more.
+
 ## What it sends to CompDesk
 
-Only when it was started with `--cloud` and a person has typed the competition's pairing
-code on the status page, and only while the competition in CompDesk is set to follow. Then:
+Only when it was started with `--cloud` and is paired, by the guide or with a pairing code typed
+under `/details`, and only while the competition in CompDesk is set to follow. Then:
 
 - each category with its mat, format, athletes and matches (who, winner, points, score), and the
   next matches of each mat;
 - of each athlete: first and last name, club and country. Athletes under 13, and those whose age
-  is not known, have the first name only, or as `--children` says. **The name is shortened
+  is not known, have the first name only, or as the organiser chose; under 13 can be a higher age. **The name is shortened
   here, before it is sent.** Never a year of birth, only that the athlete counts as a child.
   JudoShiai has only the year, so one who turns 13 this year counts as a child until next year;
 - this program's version and its fault codes, every 15 seconds;
@@ -61,8 +96,7 @@ code on the status page, and only while the competition in CompDesk is set to fo
 Nothing is sent twice without need, and nothing waits in a queue: each call lists every category
 with a digest, CompDesk says which it lacks, and those are sent. So without internet the hall goes
 on, and the newest state is sent when it is back. While JudoShiai is off or has no
-competition open, CompDesk keeps what it has. **If another competition is opened in
-JudoShiai, that one is sent.**
+competition open, CompDesk keeps what it has.
 
 The pairing is kept in `follow-pairing.json` in the data folder, readable by the same user only.
 

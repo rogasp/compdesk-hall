@@ -4,8 +4,8 @@
  * play it again. Names, clubs and categories are replaced before anything is written, each by the
  * same made-up one everywhere. Every field is copied by name: one that is not listed here is left out.
  */
-import type { Children, Input, Out, Queued, Snapshot } from "./follow.ts";
-import { CHILD_BEFORE, sameName } from "./follow.ts";
+import type { Children, Info, Input, Out, Queued, Snapshot } from "./follow.ts";
+import { CHILD_AGE, sameName } from "./follow.ts";
 import type { Line } from "./log.ts";
 import type { Label, Named } from "./wire.ts";
 
@@ -71,6 +71,9 @@ export class Recorder {
   }
 }
 
+/** Without the competition's own name. */
+const nameless = ({ year, mats, yuko }: Info): Info => ({ year, mats, yuko });
+
 type Person = { last: string; first: string; club: string };
 
 class Hide {
@@ -117,7 +120,7 @@ class Hide {
   private athlete = (a: Snapshot["athletes"][string]) => ({
     ...this.person(a), club: this.club(a.club), index: a.index, country: "", category: this.category(a.category),
     // Only if the athlete is a child, or not known.
-    born: a.born < 1900 ? 0 : this.year - a.born < CHILD_BEFORE ? this.year - CHILD_BEFORE + 5 : this.year - CHILD_BEFORE - 5,
+    born: a.born < 1900 ? 0 : this.year - a.born < (CHILD_AGE + 1) ? this.year - (CHILD_AGE + 1) + 5 : this.year - (CHILD_AGE + 1) - 5,
   });
   private klass = (c: Snapshot["classes"][string]) => ({ index: c.index, name: this.category(c.name), mat: c.mat, group: c.group, system: c.system, count: c.count, table: c.table });
   private queue = (q: readonly Queued[]): Queued[] => q.map((m) => ({ category: this.category(m.category), number: m.number, first: this.named(m.first), second: this.named(m.second) }));
@@ -132,13 +135,14 @@ class Hide {
       case "queue": return { t: x.t, k: x.k, mat: x.mat, queue: this.queue(x.queue) };
       case "label": return { t: x.t, k: x.k, mat: x.mat, label: this.label(x.label) };
       // Numbers, codes and addresses only.
-      case "matches": case "info": case "program": case "found": case "address": case "timer": case "here": case "tick": return x;
+      case "info": return { ...x, info: nameless(x.info) };
+      case "matches": case "program": case "found": case "address": case "timer": case "here": case "tick": return x;
     }
   }
   state(s: Snapshot): Snapshot {
     const each = <T, U>(o: Record<string, T>, f: (x: T) => U) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
     return {
-      started: s.started, program: s.program, found: s.found, info: s.info, here: s.here, faults: s.faults, shown: s.shown, matches: s.matches,
+      started: s.started, program: s.program, found: s.found, info: nameless(s.info), here: s.here, faults: s.faults, shown: s.shown, matches: s.matches,
       classes: each(s.classes, this.klass),
       athletes: each(s.athletes, this.athlete),
       queue: each(s.queue, this.queue),

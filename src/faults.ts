@@ -13,6 +13,7 @@ export const FAULTS = {
   "JS-5": ["This version of JudoShiai does not answer the way we need.", "Install JudoShiai 4.4.2."],
   "JS-6": ["JudoShiai has stopped answering.", "See that JudoShiai still runs and that its computer is awake and on the network. We go on by ourselves when it answers."],
   "JS-7": ["JudoShiai is busy and does not answer in time.", "See if a window in JudoShiai waits for an answer. We ask again by ourselves."],
+  "JS-8": ["Another competition is open in JudoShiai. Nothing of it is shown or sent.", "Open the right competition in JudoShiai again, or choose on this page to show the one that is open."],
   "TIMER-1": ["No JudoTimer was found for this mat.", "Start JudoTimer on the mat's computer and set the mat's number in it. It must not be set as a slave."],
   "TIMER-2": ["JudoTimer was found, but a firewall stops us.", "On the mat's computer, allow JudoTimer in the firewall for this kind of network."],
   "TIMER-3": ["JudoTimer was found, but the part of it that others can follow is closed.", "Only one JudoTimer can run on that computer. Close the others and start JudoTimer again."],

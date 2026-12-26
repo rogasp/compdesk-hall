@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
-import { test, type TestContext } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 import type { AddressInfo } from "node:net";
 import { emptyState, Follow, isChild } from "../src/follow.ts";
 import { reading } from "../src/followCloud.ts";
@@ -77,6 +77,8 @@ async function hall(t: TestContext) {
 }
 const won = (first: number) => ["10001", "1", "1", "2", first ? "65536" : "0", first ? "0" : "65536", first ? "10" : "0", first ? "0" : "10"];
 
+// They mostly wait, each for its own programs.
+describe("to the cloud", { concurrency: 4 }, () => {
 test("sends nothing before it is paired; then all, then only what is new", async (t) => {
   const x = await hall(t);
   await until(() => x.h.cloud?.state === "not-paired" && x.h.core.state.program.link === "ok");
@@ -159,11 +161,11 @@ test("says when the pairing has ended or nothing is to be followed, and can be p
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => server.close());
   const page = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  assert.match(await (await fetch(page)).text(), /Pairing code from CompDesk/);
+  assert.match(await (await fetch(`${page}/details`)).text(), /Pairing code from CompDesk/);
   const res = await fetch(`${page}/pair`, { method: "POST", redirect: "manual", headers: { origin: page, "content-type": "application/x-www-form-urlencoded" }, body: "code=ABC123" });
   assert.equal(res.status, 303);
   await until(() => x.codes().includes("CLOUD-3") && !x.codes().includes("CLOUD-2"));
-  assert.doesNotMatch(await (await fetch(page)).text(), /Pairing code from CompDesk/);
+  assert.doesNotMatch(await (await fetch(`${page}/details`)).text(), /Pairing code from CompDesk/);
 });
 
 test("names: an unknown age is a child's, and broken text is mended", () => {
@@ -224,4 +226,5 @@ test("the winner is told by the match that was won, also when it has left the li
   say({ is: "winner", side: 1 });
   f.take({ t: 1_100, k: "queue", mat: 1, queue: [] });
   assert.deepEqual(mats.read(f, 1_200), [{ mat: 1, class: 10001, number: 4, phase: "win", winner: 1, method: "ippon" }]);
+});
 });

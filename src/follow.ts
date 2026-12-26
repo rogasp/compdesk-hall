@@ -11,7 +11,8 @@ import type { LinkNews } from "./listen.ts";
 import type { News } from "./program.ts";
 import type { Label, Named } from "./wire.ts";
 
-export type Info = { year: number | null; mats: number; yuko: boolean };
+/** `name` and `date` as JudoShiai has them; missing until it has been asked. */
+export type Info = { year: number | null; mats: number; yuko: boolean; name?: string; date?: string };
 export type Klass = { index: number; name: string; mat: number; group: number; system: number; count: number; table: number };
 export type Athlete = { index: number; last: string; first: string; club: string; country: string; born: number; category: string };
 /** "first" is called first and has the white row. 0 = not known yet. */
@@ -71,12 +72,12 @@ export type Snapshot = State;
 /** How children are named, everywhere outside this program (ADR-0031 section 7). */
 export type Children = "first" | "full" | "none";
 /**
- * A child is under 13 (Roger 2026-12-26). JudoShiai knows only the year of birth, so one who turns 13
+ * A child is under 13, or under the age the organiser chose (Roger 2026-12-26). JudoShiai knows only the year of birth, so one who turns 13
  * this year may still be 12 and counts as a child the whole year.
  */
-export const CHILD_BEFORE = 14;
+export const CHILD_AGE = 13;
 /** An age we do not know is taken for a child's: a name can be shown later, not taken back. */
-export const isChild = (born: number, year: number) => born < 1900 || year - born < CHILD_BEFORE;
+export const isChild = (born: number, year: number, age = CHILD_AGE) => born < 1900 || year - born <= age;
 export const shownName = (p: { first: string; last: string }, child: boolean, children: Children) =>
   !child || children === "full" ? { first: p.first.trim(), last: p.last.trim() } : { first: children === "first" ? p.first.trim() : "", last: "" };
 
@@ -131,7 +132,9 @@ function methodOf(b: Board, side: 1 | 2): Method {
 
 export class Follow {
   readonly state: State;
-  readonly children: Children;
+  /** The organiser can change both during the day. */
+  children: Children;
+  childAge = CHILD_AGE;
   constructor(children: Children, state: Snapshot) {
     this.children = children;
     this.state = state;
@@ -308,7 +311,7 @@ export class Follow {
   private side(p: Named, t: number): Side {
     const known = Object.values(this.state.athletes).filter((a) => sameName(p, a));
     const year = this.state.info.year ?? new Date(t).getFullYear();
-    const child = known.length === 0 || known.some((a) => isChild(a.born, year));
+    const child = known.length === 0 || known.some((a) => isChild(a.born, year, this.childAge));
     const shown = shownName(known[0] ?? p, child, this.children);
     const name = `${shown.first} ${shown.last}`.trim();
     return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club) };
