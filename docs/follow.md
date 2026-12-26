@@ -189,7 +189,7 @@ unless something else is said:
 | The timer of the unreleased 4.5 (format 7), matches from our JudoShiai mode       | Match, score, clock and winner on the strip          |
 | The faults in `faults.md`                                                        | Each caused with the real programs, except CLOUD-1, which has only been caused in the tests, and TIMER-4 and JS-5, caused with stand-ins |
 
-**Not tried:** Windows, OBS itself, a real hall's network, versions before 4.4.2, team
+**Not tried:** a real Windows computer (`docs/windows.md`), OBS itself, a real hall's network, versions before 4.4.2, team
 competitions, a real golden score, more than two mats.
 
 ## The parts

@@ -46,3 +46,5 @@ const stop = () => {
 };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+// On Windows: the window was closed.
+process.on("SIGHUP", stop);
