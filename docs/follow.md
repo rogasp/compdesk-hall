@@ -1,0 +1,124 @@
+# Listening mode
+
+JudoShiai runs the whole competition, as the club always does. This program only
+listens, and shows the score of each mat as a strip for the stream. Decision:
+ADR-0031 in CompDesk's own repository.
+
+```bash
+npm run follow
+```
+
+Open <http://localhost:4380> on the same computer. It is its own start: JudoShiai
+mode (`npm start`) works as before and shares none of its data folder.
+
+| Option                 | Meaning                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `--children <how>`     | Athletes under 15 on the stream: `first` name only (the default), `full` or `none` |
+| `--data <folder>`      | Settings, log and error reports (`data-follow`)                                   |
+| `--status-port <port>` | The status page (4380), only on this computer                                     |
+| `--strip-port <port>`  | The stream pages (4382), open to the hall                                         |
+| `--cloud <address>`    | Only tested by "Check the hall". Nothing is sent to CompDesk yet (S2.38)          |
+
+JudoShiai's password, if it has one, is typed on the page, or given in the
+variable `JUDOSHIAI_PASSWORD`. It is kept as plain text in `settings.json` in the
+data folder, readable by the same user only, because JudoShiai asks for it in
+plain text each time.
+
+## What it exposes
+
+**Port 4382 is open to everyone on the hall's network.** It has to be: the stream
+computer is another computer. There is no login. It gives, for each mat:
+
+- the names of the two athletes, their clubs, the category, the score, the clock
+  and the winner. The same as anyone in the hall sees on the timer's display,
+  except that athletes under 15, and those whose age is not known, have their
+  first name only;
+- nothing else: no lists, no birth years, no log, no settings, no status page.
+
+It can only be read. A page from the internet cannot reach it through a browser
+in the hall. Do not open the port in a router: the pages are for the hall.
+
+The status page (4380) answers only to this computer.
+
+## The strip
+
+One address per mat, for a browser source in OBS, 1920 × 1080:
+`http://<this computer>:4382/mat/1`. Add `?lang=sv` (`en`, `de`, `fr`, `es`) for the
+language, and `?preview` for a background when it is looked at in a normal browser.
+Fonts are in this repository; no internet is used.
+
+It shows the next match, the score, the winner for 4.5 seconds, and then the next
+match again. **It never shows an old score.** When the signal is lost it shows the
+names and "In progress"; when the page itself has heard nothing from this program
+for 2.5 seconds it does the same.
+
+What the timer does not tell, and what is done instead:
+
+- **Golden score**: seen when the clock counts up after it has reached zero.
+- **How a match was won**: worked out from the board when the timer asks if the
+  match is over. Two waza-ari are one ippon in the timer.
+- **Who holds**: only when the table has chosen a side. Until then the seconds are
+  shown without a frame.
+- **The round, and flags**: not on the strip. JudoShiai's countries are free text.
+
+## What it does on the network
+
+| To                        | How                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| Everyone (UDP 1900)       | Asks each third second who is there, as the programs themselves do                |
+| JudoShiai (TCP 8088)      | Four fixed questions that only read, and the next matches of each mat. One at a time |
+| Each JudoTimer (TCP 2312) | One connection, as a second display. Nothing is ever sent                         |
+
+It does not take JudoShiai's own port, does not say that it is a JudoShiai, and
+never opens the competition file: **a result can be lost when another program holds
+that file** (tried on 2026-12-26).
+
+A JudoTimer has **four places** for listeners, shared with its own second displays.
+This program uses one.
+
+### If this program hangs
+
+A timer sends to its listeners from the same place that it draws from, so a
+listener that has stopped reading could in the end stop the timer. Therefore this
+program reads at once, writes nothing to its window after the start, and has a
+thread that ends the program if it has been stuck for about six seconds. The
+system then closes the connections. Not covered: a program that is put to sleep
+from outside, for example paused in a debugger.
+
+## Which match is on
+
+The timer sends the two names, not the match's number. The number comes from
+JudoShiai's list of the mat's next matches, by the names. Long names are cut by
+the timer; they are matched by what is left. Two athletes in one class with exactly
+the same name cannot be told apart.
+
+## Finding faults
+
+`faults.md` lists the codes. The page shows each fault with its cause and what to
+do. "Check the hall" tests, in this order, and stops at the first fault: this
+computer's network, JudoShiai, each mat's timer, the disk, the internet, CompDesk.
+The disk comes before the internet, since many halls have none.
+
+- **The log** is in `log/` in the data folder: one line per event, 14 days, at most
+  5 MB a day. A line has room only for codes, numbers and addresses in the hall.
+- **The error report** is saved in `reports/`. Nothing is sent. It has the log of the
+  last day and the last ten to eleven minutes of what came in. Names, clubs and
+  categories are replaced before it is written. The hall's own network addresses
+  are left, because they are often the fault.
+- **Play a report again**: `npm run replay -- <report.json>`. It says each thing the
+  strips and the fault list did, and if it is the same as in the hall.
+
+## The parts
+
+| File                                    | Does                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `src/find.ts`                           | Finds the programs                                                          |
+| `src/listen.ts`                         | The connection to one timer                                                 |
+| `src/program.ts`                        | The questions to JudoShiai; passes on only what is new                      |
+| `src/follow.ts`                         | What we know, what the strip shows, which faults there are. No network       |
+| `src/listening.ts`                      | Puts them together; the check                                               |
+| `src/log.ts`, `src/report.ts`, `src/replay.ts` | Fault finding                                                        |
+| `src/strip.ts`, `src/page/`             | The stream pages                                                            |
+| `src/followStatus.ts`                   | The page on this computer                                                   |
+| `src/watchdog.ts`                       | Ends a program that hangs                                                   |
+

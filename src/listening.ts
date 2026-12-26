@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * The listening mode put together (ADR-0031): finds the club's programs, listens, and hands all that
+ * comes in to the core. It never binds the port JudoShiai uses and never says it is there.
+ */
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { FAULTS, type Code } from "./faults.ts";
+import { Finder, myAddresses, type Found } from "./find.ts";
+import { emptyState, Follow, type Children, type Input, type Match } from "./follow.ts";
+import { TimerLink } from "./listen.ts";
+import { HallLog } from "./log.ts";
+import { matchKey, Program, Refused } from "./program.ts";
+import { Recorder, type Report } from "./report.ts";
+
+const TICK_MS = 500;
+export type Settings = { judoshiai: string; password: string; timers: Record<string, string> };
+export type Step = { what: string; state: "ok" | "fault" | "not-tested" | "not-used"; code?: Code; mat?: number };
+export type Options = {
+  data: string;
+  children: Children;
+  version: string;
+  password?: string | undefined;
+  /** Our cloud, for the check. Empty = this hall does not use it. */
+  cloud: string;
+  /** Computers that always answer when there is internet. Nothing is sent to them. */
+  internet: string[];
+  /** For tests. */
+  ports?: { questions?: number; live?: number };
+  find?: boolean;
+};
+const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+export class Listening {
+  readonly core: Follow;
+  readonly log: HallLog;
+  readonly settings: Settings;
+  readonly links = new Map<number, TimerLink>();
+  program: Program | null = null;
+  /** A strip may look different now. */
+  onChange: () => void = () => {};
+  private readonly recorder = new Recorder();
+  private readonly finder: Finder;
+  private readonly options: Options;
+  private found: Found[] = [];
+  private readonly timer: NodeJS.Timeout;
+  private lines = 0;
+
+  constructor(options: Options) {
+    this.options = options;
+    this.core = new Follow(options.children, emptyState(Date.now()));
+    this.log = new HallLog(path.join(options.data, "log"));
+    this.settings = this.load();
+    this.log.onDisk = (ok) => this.here("DISK-1", !ok);
+    this.log.write("start", 0, { version: options.version });
+    this.finder = new Finder((found) => {
+      for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
+      for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
+      this.found = found;
+      this.take({ t: Date.now(), k: "found", found });
+      this.connect();
+    });
+    if (options.find !== false) this.finder.start();
+    this.connect();
+    this.timer = setInterval(() => {
+      if (options.find !== false) this.here("NET-1", myAddresses().length === 0);
+      // A full disk is tried again now and then, not only at the next event.
+      if (++this.lines % 20 === 0 && this.core.state.here.includes("DISK-1")) this.here("DISK-1", !this.diskWorks());
+      this.connect();
+      this.take({ t: Date.now(), k: "tick" });
+    }, TICK_MS);
+  }
+  close(): void {
+    clearInterval(this.timer);
+    this.finder.close();
+    this.program?.close();
+    for (const l of this.links.values()) l.close();
+    this.log.write("stop");
+  }
+
+  private here(code: Code, on: boolean): void {
+    if (this.core.state.here.includes(code) !== on) this.take({ t: Date.now(), k: "here", code, on });
+  }
+
+  take(x: Input): void {
+    // Where the file log fails, `here` is called from inside: it is taken after this one.
+    this.waiting.push(x);
+    if (this.waiting.length > 1) return;
+    for (let next = this.waiting[0]; next !== undefined; next = this.waiting[0]) {
+      if (next.k === "matches") this.logResults(next.changed);
+      this.recorder.before(next, this.core.state);
+      const out = this.core.take(next);
+      this.recorder.after(next, out);
+      for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
+      if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
+      this.waiting.shift();
+    }
+    this.onChange();
+  }
+  private readonly waiting: Input[] = [];
+
+  private logResults(changed: readonly Match[]): void {
+    const winner = (m: Match | undefined) => (m === undefined || (m.firstPoints === 0 && m.secondPoints === 0) ? null : m.firstPoints > 0 ? "first" : "second");
+    const drawn = new Map<number, number>();
+    for (const m of changed) {
+      const had = this.core.state.matches[matchKey(m)];
+      if (had === undefined) drawn.set(m.category, (drawn.get(m.category) ?? 0) + 1);
+      const [before, now] = [winner(had), winner(m)];
+      const mat = this.core.state.classes[m.category]?.mat ?? 0;
+      if (now !== null && before === null) this.log.write("result", mat, { match: matchKey(m), winner: now });
+      else if (had !== undefined && before !== null && (now !== before || had.firstPoints !== m.firstPoints || had.secondPoints !== m.secondPoints))
+        this.log.write("corrected", mat, { match: matchKey(m), ...(now === null ? {} : { winner: now }) });
+    }
+    for (const [c, count] of drawn) this.log.write("draw", this.core.state.classes[c]?.mat ?? 0, { count });
+  }
+
+  /** Which computer to ask and listen to: what a person typed, else what was found. */
+  private connect(): void {
+    const at = (program: Found["program"], mat: number, typed: string | undefined, now: string | null, up: boolean): string | null => {
+      if (typed !== undefined && typed !== "") return typed;
+      const seen = this.found.filter((f) => f.program === program && f.mat === mat).map((f) => f.address);
+      // Stays with the one it has, as long as that one is there or still talks to us.
+      if (now !== null && (up || seen.includes(now))) return now;
+      return seen[0] ?? null;
+    };
+    const t = Date.now();
+    const s = this.core.state;
+    const main = at("JudoShiai", 0, this.settings.judoshiai, this.program?.address ?? null, s.program.link === "ok");
+    if (main !== (this.program?.address ?? null)) {
+      this.program?.close();
+      this.program = null;
+      this.take({ t, k: "address", mat: 0, address: main });
+      if (main !== null) this.program = new Program(main, this.settings.password, (x) => this.take({ t: Date.now(), ...x }), this.options.ports?.questions);
+    }
+    const mats = new Set([...this.links.keys(), ...Object.keys(this.settings.timers).map(Number), ...this.found.filter((f) => f.program === "JudoTimer" && f.mat > 0).map((f) => f.mat)]);
+    for (const mat of mats) {
+      const had = this.links.get(mat);
+      const address = at("JudoTimer", mat, this.settings.timers[mat], had?.address ?? null, s.boards[mat]?.link === "up");
+      if (address === (had?.address ?? null)) continue;
+      had?.close();
+      this.links.delete(mat);
+      this.take({ t, k: "address", mat, address });
+      if (address === null) continue;
+      this.links.set(mat, new TimerLink(address,
+        (n) => this.take({ t: Date.now(), k: "timer", mat, ...n }),
+        (label) => this.take({ t: Date.now(), k: "label", mat, label }), this.options.ports?.live));
+    }
+  }
+
+  private get settingsFile(): string {
+    return path.join(this.options.data, "settings.json");
+  }
+  private load(): Settings {
+    let had: Partial<Settings> = {};
+    try {
+      had = JSON.parse(fs.readFileSync(this.settingsFile, "utf8")) as Partial<Settings>;
+    } catch {
+      // None yet.
+    }
+    return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {} };
+  }
+  /** Null = saved; otherwise what to tell the person. */
+  change(judoshiai: string, password: string | null, timers: string): string | null {
+    if (judoshiai !== "" && !ADDRESS.test(judoshiai)) return "JudoShiai's address must look like 192.168.1.20";
+    const byMat: Record<string, string> = {};
+    for (const one of timers.split(",").map((x) => x.trim()).filter((x) => x !== "")) {
+      const [mat = "", address = ""] = one.split("=").map((x) => x.trim());
+      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address)) return "The timers must be written like 1=192.168.1.31, 2=192.168.1.32";
+      byMat[mat] = address;
+    }
+    Object.assign(this.settings, { judoshiai, timers: byMat, ...(password === null ? {} : { password }) });
+    if (this.program !== null) this.program.password = this.settings.password;
+    this.connect();
+    try {
+      fs.mkdirSync(this.options.data, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(this.settingsFile, JSON.stringify(this.settings), { mode: 0o600 });
+      return null;
+    } catch {
+      this.here("DISK-1", true);
+      return FAULTS["DISK-1"][0];
+    }
+  }
+
+  private diskWorks(): boolean {
+    const file = path.join(this.options.data, "try.tmp");
+    try {
+      fs.mkdirSync(this.options.data, { recursive: true, mode: 0o700 });
+      const text = "x".repeat(64 * 1024);
+      fs.writeFileSync(file, text);
+      const ok = fs.readFileSync(file, "utf8") === text;
+      fs.rmSync(file);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * "Check the hall": one thing at a time, and it stops at the first fault. The disk comes before the
+   * internet, because a hall without internet is common and its disk must be tested all the same.
+   */
+  async check(): Promise<Step[]> {
+    const tests: { what: string; mat?: number; run: () => Promise<Code | null> | Code | null; used?: boolean }[] = [
+      { what: "This computer's network", run: () => (myAddresses().length === 0 ? "NET-1" : null) },
+      { what: "JudoShiai", run: () => this.checkProgram() },
+      ...(this.core.mats.length === 0 ? [{ what: "The timers", run: () => "TIMER-1" as const }] : this.core.mats.map((mat) => ({ what: `Mat ${String(mat)}: JudoTimer`, mat, run: () => this.checkTimer(mat) }))),
+      { what: "This computer's disk", run: () => (this.diskWorks() ? null : "DISK-1") },
+      { what: "Internet", run: async () => ((await Promise.all(this.options.internet.map(reaches))).includes(true) ? null : "NET-2") },
+      { what: "CompDesk", used: this.options.cloud !== "", run: async () => ((await answers(this.options.cloud)) ? null : "CLOUD-1") },
+    ];
+    const steps: Step[] = [];
+    let stopped = false;
+    for (const { what, mat, run, used } of tests) {
+      const at = mat === undefined ? {} : { mat };
+      if (used === false) steps.push({ what, state: "not-used" });
+      else if (stopped) steps.push({ what, state: "not-tested", ...at });
+      else {
+        const code = await run();
+        stopped = code !== null;
+        steps.push({ what, state: stopped ? "fault" : "ok", ...(code === null ? {} : { code }), ...at });
+        if (code !== null) this.log.write(code, mat, {}, "fault");
+      }
+    }
+    this.log.write("check", 0, { count: steps.filter((s) => s.state === "ok").length });
+    return steps;
+  }
+  private async checkProgram(): Promise<Code | null> {
+    if (this.program === null) return "JS-1";
+    try {
+      await this.program.probe();
+      return null;
+    } catch (e) {
+      const heard = this.found.some((f) => f.program === "JudoShiai" && f.address === this.program?.address);
+      const code = e instanceof Refused ? e.code : "JS-5";
+      return !heard && (code === "JS-2" || code === "JS-3" || code === "JS-6") ? "JS-1" : code;
+    }
+  }
+  /** Uses the connection we have: a new one would take another of the timer's four places. */
+  private checkTimer(mat: number): Code | null {
+    const fault = this.core.faults.find((f) => f.mat === mat && f.code !== "TIMER-1");
+    if (fault !== undefined) return fault.code;
+    if (this.core.state.boards[mat]?.link === "up") return null;
+    return this.core.faults.some((f) => f.code === "TIMER-8") ? "TIMER-8" : "TIMER-1";
+  }
+
+  report(): Report {
+    this.log.write("report");
+    return this.recorder.report(Date.now(), this.options.version, this.options.children, this.log.recent, emptyState(Date.now()));
+  }
+  /** Saves it in the data folder and says where. Nothing is sent. */
+  saveReport(): string {
+    const folder = path.join(this.options.data, "reports");
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const file = path.join(folder, `report-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    fs.writeFileSync(file, JSON.stringify(this.report()), { mode: 0o600 });
+    return path.resolve(file);
+  }
+}
+const same = (a: Found, b: Found) => a.program === b.program && a.mat === b.mat && a.address === b.address;
+
+/** Opens a connection and closes it. */
+function reaches(hostPort: string): Promise<boolean> {
+  const [host = "", port = "443"] = hostPort.split(":");
+  return new Promise((done) => {
+    const s = net.connect({ host, port: Number(port), timeout: 3_000 });
+    const end = (yes: boolean) => {
+      s.destroy();
+      done(yes);
+    };
+    s.on("connect", () => end(true)).on("error", () => end(false)).on("timeout", () => end(false));
+  });
+}
+const answers = (url: string) => fetch(new URL("/health", url), { signal: AbortSignal.timeout(5_000) }).then((r) => r.ok, () => false);

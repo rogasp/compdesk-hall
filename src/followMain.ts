@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/** Starts the listening mode. JudoShiai mode has its own start, main.ts. See docs/follow.md. */
+import fs from "node:fs";
+import { parseArgs } from "node:util";
+import { myAddresses } from "./find.ts";
+import { followStatusServer } from "./followStatus.ts";
+import { Listening } from "./listening.ts";
+import { Strip } from "./strip.ts";
+import { watch } from "./watchdog.ts";
+
+const { values: o } = parseArgs({
+  options: {
+    data: { type: "string", default: "data-follow" },
+    children: { type: "string", default: "first" },
+    "status-port": { type: "string", default: "4380" },
+    "strip-port": { type: "string", default: "4382" },
+    /** Only for the check of the hall. Nothing is sent to it yet. */
+    cloud: { type: "string", default: "" },
+  },
+});
+if (o.children !== "first" && o.children !== "full" && o.children !== "none") throw new Error("--children is first, full or none");
+const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+const hall = new Listening({ data: o.data, children: o.children, version, password: process.env["JUDOSHIAI_PASSWORD"], cloud: o.cloud, internet: ["1.1.1.1:443", "8.8.8.8:443"] });
+
+const strip = new Strip((mat) => hall.core.view(mat, Date.now()));
+hall.onChange = () => strip.update();
+const port = Number(o["strip-port"]);
+const stripOk = await strip.listen(port).then(() => true, () => false);
+if (!stripOk) hall.log.write("STRIP-1", 0, {}, "fault");
+
+const status = followStatusServer(hall, () => ({ port, ok: stripOk, addresses: myAddresses(), watching: strip.watching }));
+await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), "127.0.0.1", done));
+const unwatch = watch();
+// The last thing written here: a console window can hold a program that writes to it.
+console.log(`Listening. Open http://localhost:${o["status-port"]} on this computer.`);
+
+const stop = () => {
+  unwatch();
+  hall.close();
+  strip.close();
+  status.close();
+  process.exit(0);
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
