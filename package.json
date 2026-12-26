@@ -1,0 +1,14 @@
+{
+  "name": "compdesk-hall",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "The CompDesk hall program: lets a club run a CompDesk competition with the JudoTimer it already has.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --import ./src/hooks.ts src/main.ts",
+    "test": "node --import ./src/hooks.ts --test \"test/*.test.ts\"",
+    "vendor": "sh tools/vendor.sh"
+  }
+}

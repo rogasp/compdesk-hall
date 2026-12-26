@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "lib": ["ES2024"], "module": "NodeNext", "moduleResolution": "NodeNext",
+    "strict": true, "noUncheckedIndexedAccess": true, "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true, "verbatimModuleSyntax": true, "isolatedModules": true,
+    "erasableSyntaxOnly": true, "allowImportingTsExtensions": true, "skipLibCheck": true, "noEmit": true,
+    "types": ["node"],
+    "paths": { "@compdesk/*": ["./vendor/compdesk/*/src/index.ts"] }
+  },
+  "include": ["src", "test"]
+}
