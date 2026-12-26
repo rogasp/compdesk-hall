@@ -89,7 +89,6 @@ try {
   // While our own program is started again there is nobody to answer.
   let away = false;
   page.on("console", (m) => m.type() === "error" && !(away && m.text().includes("ERR_")) && bad.push(m.text()));
-  page.on("dialog", (x) => void x.accept());
 
   await page.goto(STATUS);
   await head("Visa er tävling live");
@@ -114,10 +113,7 @@ try {
   await press("do-club");
   await head("Vi tittar på er klubb");
   await shot("3-waits");
-  ok("nothing is sent while the club waits", (await psql(DB, "select count(*) from events")) === "0");
-  await psql(DB, "update tenants set access_status='approved'");
-  await press("do-refresh");
-  await head("Du är inloggad");
+  ok("nothing is sent before the choices", (await psql(DB, "select count(*) from events")) === "0");
   await press("go-show");
   await head("Vad ska publiken få se");
   await page.waitForSelector("#agree");
@@ -128,7 +124,7 @@ try {
   await press("do-choose");
   await head("Nu provar vi hela vägen");
   await press("do-test");
-  await head("Klart att publicera");
+  await head("Allt fungerar");
   await shot("5-test");
   const preview = await page.getAttribute("a[target=_blank]", "href");
   const slug = new URL(preview).pathname.slice(1);
@@ -137,8 +133,17 @@ try {
   look.on("pageerror", (e) => bad.push(e.message));
   await look.goto(preview);
   await look.waitForSelector("nav", { timeout: 15_000 });
+  await look.waitForSelector(".preview", { timeout: 5_000 });
   await look.screenshot({ path: path.join(shots, "6-live-page.png") });
   await look.close();
+  await note("Klubben måste godkännas");
+  await press("go-day");
+  await note("Livesidan är stängd");
+  await press("do-open");
+  await note("Klubben måste godkännas");
+  await shot("6-waits");
+  ok("a club that waits cannot publish", (await seen(slug)).status === 404);
+  await psql(DB, "update tenants set access_status='approved'");
   await press("do-open");
   await note("Visar live");
   const first = await seen(slug);
@@ -184,8 +189,24 @@ try {
   await until("no name of a child", async () => !(await seen(slug)).text.includes('"Ada"'), 20);
   ok("changed to no names for children", true);
   await press("do-close");
+  await press("ask-no");
+  await press("do-close");
+  await shot("11-close");
+  await press("ask-yes");
   await note("Livesidan är stängd");
   ok("closed: as if it was never there", (await seen(slug)).status === 404);
+  await press("do-open");
+  await note("Visar live");
+  await until("signed out", async () => (await (await fetch(`${STATUS}/guide.json`)).json()).account.is === "out", 10);
+  await press("do-close");
+  await press("ask-yes");
+  await note("Livesidan är stängd");
+  await press("do-open");
+  await note("Visar live");
+  await press("do-close");
+  await press("ask-yes");
+  await note("Livesidan är stängd");
+  ok("the computer opened what it had closed, and closed it, without a sign-in", (await psql(DB, "select count(*) from audit_log where actor like 'device:%' and action like 'live-page.%'")) === "3");
   await page.goto(`${STATUS}#start`);
   for (const l of ["de", "fr", "es", "en"]) {
     await page.selectOption("#lang", l).catch(() => {});

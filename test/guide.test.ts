@@ -20,6 +20,8 @@ class Cloud {
   calls: { what: string; body: Json; cookie: string }[] = [];
   classes = new Map<number, { digest: string; content: { name: string; childAge: number; athletes: { first: string; last: string }[]; matches: unknown[] } }>();
   approved = true;
+  mayOpen = false;
+  disconnected = false;
   canOpen = true;
   events: Json[] = [];
   page: Json | null = null;
@@ -34,11 +36,18 @@ class Cloud {
       const cookie = req.headers.cookie ?? "";
       this.calls.push({ what, body, cookie });
       const say = (code: number, x: unknown, head = {}) => void res.writeHead(code, { "content-type": "application/json", ...head }).end(JSON.stringify(x));
-      const settings = this.page === null ? null : { children: this.page["children"], childAge: this.page["childAge"], stream: (this.page["show"] as Json)["stream"], open: this.page["open"], url: "http://live.test/x" };
+      const settings = this.page === null ? null : { children: this.page["children"], childAge: this.page["childAge"], stream: (this.page["show"] as Json)["stream"], open: this.page["open"], url: "http://live.test/x", mayOpen: this.mayOpen };
       if (what === "POST /auth/code") return say(200, {});
       if (what === "GET /live-agreement") return say(200, { version: "v1", title: "T", points: ["p"] });
       if (what === "POST /auth/login") return body["code"] === "123456" ? say(200, { tenants: this.approved ? [{ id: "c1", name: "Klubben" }] : [] }, { "set-cookie": "s=1; Path=/" }) : say(401, { error: "wrong-or-expired-code" });
       if (what === "POST /devices/pair") return say(201, { token: "t", deviceId: "d", eventId: body["code"] });
+      if (what === "POST /device/followed/page") {
+        if (this.disconnected || req.headers.authorization !== "Bearer t") return say(401, {});
+        if (body["open"] === true && !this.mayOpen) return say(409, { error: "sign-in-needed" });
+        this.mayOpen = body["open"] === false;
+        this.page = { ...this.page, open: body["open"] };
+        return say(200, { ...settings, open: body["open"], mayOpen: this.mayOpen });
+      }
       if (what === "POST /device/followed/live") return say(200, { outcome: "saved" });
       if (what === "POST /device/followed") {
         const [list, changed] = [body["classes"] as { class: number; digest: string }[] | null, body["changed"] as { digest: string; content: { class: number; name: string; childAge: number; athletes: { first: string; last: string }[]; matches: unknown[] } }[]];
@@ -48,30 +57,30 @@ class Cloud {
       if (what === "GET /live/x") return say(200, { classes: [...this.classes].map(([n, c]) => ({ class: n, all: c.content.matches.length, done: 0 })) });
       if (cookie !== "s=1") return say(401, { error: "not-signed-in" });
       if (what === "GET /auth/me") return say(200, { email: "a@example.org", tenantIds: this.approved ? ["c1"] : [], signup: this.approved ? null : { application: this.applied } });
-      if (what === "POST /auth/application") return (this.applied = { organisation: String(body["organisation"]), status: "waiting" }), say(201, {});
-      if (what === "GET /tenants/c1/events") return say(200, { events: this.events });
-      if (what === "POST /tenants/c1/events") {
-        const e = { id: `EV${String(this.events.length + 1)}`, followed: false, ...body };
-        this.events.push(e);
-        return say(201, e);
+      if (what === "POST /auth/application") return (this.applied = { tenantId: "c1", organisation: String(body["organisation"]), status: "waiting" }), say(201, {});
+      if (what === "POST /tenants/c1/followed-events") {
+        const e = this.events.find((x) => x["name"] === body["name"] && x["startsOn"] === body["startsOn"]) ?? { id: `EV${String(this.events.length + 1)}`, ...body };
+        if (!this.events.includes(e)) this.events.push(e);
+        return say(201, { id: e["id"] });
       }
-      if (what.startsWith("PATCH")) return Object.assign(this.events.at(-1) ?? {}, body), say(200, {});
       if (what.endsWith("/pairing-code")) return say(201, { code: what.split("/")[2] });
       if (what.endsWith("/live-page/open") || what.endsWith("/live-page/close")) {
         if (!this.canOpen) return say(409, { error: "not-open-yet" });
+        if (!this.approved && what.endsWith("open")) return say(409, { error: "not-approved" });
+        this.mayOpen = false;
         this.page = { ...this.page, open: what.endsWith("open") };
         return say(200, this.page);
       }
       if (what.startsWith("PUT")) {
         if (this.page === null && body["agreement"] !== "v1") return say(409, { error: "agreement-changed" });
-        this.page = { slug: "x", url: "http://live.test/x", previewKey: "k", canOpen: this.canOpen, open: false, agreement: { version: "v1" }, ...this.page, show: body["show"], children: body["children"], childAge: body["childAge"] };
+        this.page = { slug: "x", url: "http://live.test/x", previewKey: "k", canOpen: this.canOpen && this.approved, approved: this.approved, open: false, agreement: { version: "v1" }, ...this.page, show: body["show"], children: body["children"], childAge: body["childAge"] };
         return say(200, this.page);
       }
       if (what.startsWith("GET /events/")) return say(200, this.page);
       say(404, {});
     });
   });
-  applied: { organisation: string; status: string } | null = null;
+  applied: { tenantId: string; organisation: string; status: string } | null = null;
 }
 const SHOW = { mats: true, tree: true, results: true, stream: true };
 const at = (s: http.Server) => `http://127.0.0.1:${String((s.address() as AddressInfo).port)}`;
@@ -142,7 +151,7 @@ test("nothing leaves the hall before the agreement and the choices", async (t) =
   const order = x.cloud.calls.map((c) => c.what);
   assert.ok(order.lastIndexOf("PUT /events/EV1/live-page") < order.indexOf("POST /events/EV1/pairing-code"));
   // The refused tries made one competition, not three.
-  assert.deepEqual(x.cloud.events.map((e) => [e["name"], e["startsOn"], e["followed"]]), [["Testbyns Open", "2027-03-20", true]]);
+  assert.deepEqual(x.cloud.events.map((e) => [e["name"], e["startsOn"]]), [["Testbyns Open", "2027-03-20"]]);
   const c = [...x.cloud.classes.values()][0]?.content;
   assert.deepEqual([c?.childAge, c?.athletes.find((a) => a.first === "Ada")?.last], [13, ""]);
   // The sign-in is nowhere on the disk.
@@ -161,8 +170,22 @@ test("tests for real, then publishes; a missing timer does not stop it", async (
   assert.equal(await x.press("open"), null);
   assert.equal((await x.now()).open, true);
   await x.press("out");
-  assert.equal(await x.press("close"), "signed-out");
+  // Nobody is signed in: the computer closes, and opens what it closed itself.
+  assert.equal(await x.press("close"), null);
+  assert.equal((await x.now()).open, false);
+  assert.equal(await x.press("open"), null);
   assert.equal((await x.now()).open, true);
+  // The organiser has decided since then: now it takes a person.
+  assert.equal(await x.press("close"), null);
+  x.cloud.mayOpen = false;
+  assert.equal(await x.press("open"), "signed-out");
+  assert.equal((await x.now()).open, false);
+  // Disconnected in CompDesk while the page is open: a person can still close it from here.
+  Object.assign(x.cloud, { disconnected: true, page: { ...x.cloud.page, open: true } });
+  assert.equal(await x.press("close"), "signed-out");
+  await x.signIn();
+  assert.equal(await x.press("close"), null);
+  assert.equal(x.cloud.page?.["open"], false);
   x.program.mode = "old";
   assert.deepEqual((await run())[0], "JS-5");
 });
@@ -233,7 +256,7 @@ test("choices made on the phone reach the hall, and stay when it starts without 
   assert.deepEqual([y.h.core.children, y.h.core.childAge, y.h.chosen?.stream], ["none", 15, false]);
 });
 
-test("a new club waits until it is approved, and the terms are never accepted for it", async (t) => {
+test("a new club prepares everything while it waits, but cannot publish, and the terms are never accepted for it", async (t) => {
   const x = await hall(t);
   x.cloud.approved = false;
   await x.signIn();
@@ -242,11 +265,14 @@ test("a new club waits until it is approved, and the terms are never accepted fo
   assert.equal(await x.press("club", { name: "Klubben", country: "", terms: true }), "club-missing");
   assert.equal(await x.press("club", { name: "Klubben", country: "FI", terms: true }), null);
   assert.equal((await x.now()).account.is, "waiting");
-  assert.equal(await x.choose(), "no-club");
+  assert.equal(await x.choose(), null);
+  assert.equal(await x.press("open"), "not-approved");
+  assert.equal((await x.now()).open, false);
   x.cloud.approved = true;
   await x.press("refresh");
   assert.equal((await x.now()).account.is, "ready");
-  assert.equal(await x.choose(), null);
+  assert.equal(await x.press("open"), null);
+  assert.equal((await x.now()).open, true);
 });
 
 test("only its own page may press, and the page and its files are served without anything from outside", async (t) => {

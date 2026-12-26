@@ -5,8 +5,9 @@
  * with a code by mail. The sign-in is kept in memory only and is gone when the program ends.
  * What it says is a code; the page has the words, in the person's language.
  */
-import { CloudError } from "./cloud.ts";
+import { call, CloudError } from "./cloud.ts";
 import type { Children } from "./follow.ts";
+import type { Chosen } from "./followCloud.ts";
 import type { Listening } from "./listening.ts";
 
 const TIMEOUT_MS = 10_000;
@@ -16,10 +17,9 @@ const WAIT_MS = 20_000;
 export type Show = { mats: boolean; tree: boolean; results: boolean; stream: boolean };
 type Page = {
   show: Show; children: Children; childAge: number; slug: string | null; url: string | null; previewKey: string | null;
-  agreement: { version: string } | null; open: boolean; canOpen: boolean;
+  agreement: { version: string } | null; open: boolean; canOpen: boolean; approved: boolean;
 };
-type Me = { email: string; tenantIds: string[]; signup: { application: { organisation: string; status: string } | null } | null };
-type Event = { id: string; name: string; startsOn: string | null; followed: boolean };
+type Me = { email: string; tenantIds: string[]; signup: { application: { tenantId: string; organisation: string; status: string } | null } | null };
 export type Step = { id: "program" | "timers" | "cloud" | "page"; state: "waiting" | "running" | "ok" | "later" | "fault"; code?: string; mats?: number[]; matches?: number; classes?: number };
 
 /** Something the person must be told: a code the page has words for. */
@@ -79,6 +79,11 @@ export class Guide {
     return (text === "" ? null : JSON.parse(text)) as T;
   }
 
+  /** The clubs this person may prepare a page for. One that waits for our answer can do all but publish. */
+  private get mine(): string[] {
+    const a = this.me?.signup?.application;
+    return this.me === null ? [] : this.me.tenantIds.length > 0 ? this.me.tenantIds : a?.status === "waiting" ? [a.tenantId] : [];
+  }
   /** The text of the agreement, for the page. */
   agreement = (lang: string) => this.call<{ version: string; title: string; points: string[] }>("GET", `/live-agreement?lang=${/^(en|sv|de|fr|es)$/.test(lang) ? lang : "en"}`);
 
@@ -115,6 +120,7 @@ export class Guide {
       cloud: { state: this.hall.cloud?.state ?? "not-paired", sent: this.hall.cloud?.sent ?? 0 },
       paired: this.hall.pairedTo !== null,
       open: this.hall.chosen?.open ?? false,
+      mayOpen: this.hall.chosen?.mayOpen ?? false,
       url: this.page?.url ?? this.hall.chosen?.url ?? null,
       shows: this.hall.shows,
       other: this.hall.other,
@@ -183,7 +189,7 @@ export class Guide {
   private async refresh(): Promise<void> {
     this.me = await this.call<Me>("GET", "/auth/me");
     const p = this.hall.pairedTo;
-    if (p !== null && this.me.tenantIds.length > 0)
+    if (p !== null && this.mine.length > 0)
       // Another club's competition gives no page: then a new one is made for this club.
       this.page = await this.call<Page>("GET", `/events/${p.eventId}/live-page`).catch((e: unknown) => {
         if (e instanceof CloudError && e.status === 404) return null;
@@ -202,15 +208,13 @@ export class Guide {
     if (eventId === null) {
       if (agreed === "") throw new Told("agreement-needed");
       if (s.program.link !== "ok" || Object.keys(s.classes).length === 0) throw new Told("no-competition");
-      const tenant = this.me.tenantIds.includes(text(x["club"])) ? text(x["club"]) : this.me.tenantIds[0];
+      const tenant = this.mine.includes(text(x["club"])) ? text(x["club"]) : this.mine[0];
       if (tenant === undefined) throw new Told("no-club");
       const name = (s.info.name ?? "").trim().slice(0, 200) || "JudoShiai";
       const startsOn = dayOf(s.info.date ?? "");
-      const { events } = await this.call<{ events: Event[] }>("GET", `/tenants/${tenant}/events`);
-      const had = events.find((e) => e.followed && e.name === name && e.startsOn === startsOn);
       const matCount = Math.min(MAX_MATS, Math.max(1, s.info.mats, ...this.hall.core.mats));
-      eventId = had?.id ?? (await this.call<Event>("POST", `/tenants/${tenant}/events`, { name, startsOn, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, matCount })).id;
-      if (had === undefined) await this.call("PATCH", `/events/${eventId}`, { followed: true });
+      // The one with this name and date, made if it is not there.
+      eventId = (await this.call<{ id: string }>("POST", `/tenants/${tenant}/followed-events`, { name, startsOn, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, matCount })).id;
     }
     const show = (typeof x["show"] === "object" && x["show"] !== null ? x["show"] : {}) as Record<string, unknown>;
     const agreement = agreed === "" ? {} : { agreement: agreed };
@@ -235,10 +239,22 @@ export class Guide {
   private async turn(way: "open" | "close"): Promise<void> {
     const p = this.hall.pairedTo;
     if (p === null) throw new Told("agreement-needed");
-    if (this.me === null) throw new Told("signed-out");
     if (way === "open" && this.hall.other) throw new Told("other");
+    // Nobody signed in: the computer itself may close, and open again what it closed. All else is for a person.
+    if (this.me === null && (way === "close" || this.hall.chosen?.mayOpen === true))
+      try {
+        const now = await call<Chosen>(p.cloud, p.token, "POST", "/device/followed/page", { open: way === "open" });
+        if (this.hall.pairedTo?.eventId === p.eventId) this.hall.chose(now);
+        if (this.page !== null) this.page = { ...this.page, open: now.open };
+        return;
+      } catch (e) {
+        // Decided by the organiser meanwhile, or the computer was disconnected: then it takes a person.
+        if (!(e instanceof CloudError && (e.status === 409 || e.status === 401))) throw e;
+        if (this.hall.chosen !== null) this.hall.chose({ ...this.hall.chosen, mayOpen: false });
+      }
+    if (this.me === null) throw new Told("signed-out");
     this.page = await this.call<Page>("POST", `/events/${p.eventId}/live-page/${way}`);
-    if (this.hall.chosen !== null) this.hall.chose({ ...this.hall.chosen, open: this.page.open });
+    if (this.hall.chosen !== null) this.hall.chose({ ...this.hall.chosen, open: this.page.open, mayOpen: false });
   }
 
   /** Each step is something that was really seen to work. A timer that is not there is no fault: this is done at home. */
@@ -283,7 +299,7 @@ export class Guide {
   }
 }
 /** What CompDesk can say no to, and the page can explain. */
-const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet"]);
+const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet", "not-approved"]);
 const text = (x: unknown) => (typeof x === "string" ? x.slice(0, 300) : "");
 async function soon(f: () => Promise<boolean> | boolean): Promise<boolean> {
   for (const end = Date.now() + WAIT_MS; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) if (await f()) return true;

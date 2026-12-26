@@ -42,7 +42,8 @@ const go = (to, text, main = false, off = false) => button(`go-${to}`, text, { m
 const field = (id, label, extra = "") => `<label class="field"><span>${label}</span><input class="t" id="${id}" value="${esc(f[id])}" ${extra}></label>`;
 const day = (iso) => (iso === null ? "" : new Intl.DateTimeFormat(f.lang, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)));
 const said = () => (error === null ? "" : `<div class="note bad" role="alert"><b>${error in FAULTS.sv ? esc(fault(error)[0]) : t(`e.${error}`)}</b></div>`);
-const ready = () => d.account.is === "ready";
+/** A club that waits for our answer can do everything but publish. */
+const ready = () => d.account.is === "ready" || d.account.is === "waiting";
 
 function page(step, body, foot) {
   const at = STEPS.indexOf(step);
@@ -77,7 +78,7 @@ const V = {
 <label class="field"><span>${t("club.c")}</span><select class="t" id="country"><option value="">${t("club.choose")}</option>${countries().map(([c, n]) => `<option value="${c}"${c === f.country ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
 <label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("club.terms")}</span></label><p class="s"><a href="https://compdesk.app/terms" target="_blank" rel="noreferrer">${t("club.read")}</a></p>
 <div class="row">${button("do-club", t("club.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
-    if (a.is !== "ready") return page("account", `<h1>${t(a.is === "declined" ? "no.h" : "waits.h")}</h1><p>${t(a.is === "declined" ? "no.p" : "waits.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(true));
+    if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting"));
     const clubs = a.clubs;
     return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}<div>${button("do-out", t("code.other"))}</div>`, foot(false));
   },
@@ -99,9 +100,9 @@ ${first ? `<div class="stack"><h2>${t("deal.h")}</h2>${agreement === null ? `<p 
     const right = (s) => (s.state === "running" ? t("t.running") : s.state === "later" ? t("t.later", { mats: (s.mats ?? []).join(", ") }) : s.state === "ok" && s.id !== "timers" ? t(`t.${s.id}ok`, s) : "");
     const under = (s) => (s.state !== "fault" ? "" : s.code in FAULTS.sv ? esc(fault(s.code).join(" ")) : t(`e.${s.code}`));
     const p = d.page;
-    return page("test", `<h1>${t(done ? "t.done" : "t.h")}</h1><div>${steps.map((s) => check(icon[s.state], t(`t.${s.id}`), right(s), under(s))).join("")}</div>
-${done && p !== null ? `<section class="card"><h2>${t("t.page")}</h2>${p.url === null ? "" : `<p><code>${esc(p.url)}</code></p><div class="row"><a class="b" href="${esc(p.url)}?preview=${esc(p.previewKey ?? "")}" target="_blank" rel="noreferrer">${t("t.see")}</a></div>`}</section>` : `<p class="s m">${t("t.none")}</p>`}${done && p !== null && !p.canOpen ? `<div class="note warn"><b>${t("e.not-open-yet")}</b></div>` : ""}`,
-    `${go("show", t("back"))}<span class="grow"></span>${done ? `${button("do-test", t("t.again"))}${button("do-open", t("publish"), { main: true, off: !p?.canOpen })}` : button("do-test", t(d.steps.length > 0 ? "t.again" : "t.run"), { main: true, off: d.testing })}`);
+    return page("test", `<h1>${t(!done ? "t.h" : p?.approved === false ? "t.donewait" : "t.done")}</h1><div>${steps.map((s) => check(icon[s.state], t(`t.${s.id}`), right(s), under(s))).join("")}</div>
+${done && p !== null ? `<section class="card"><h2>${t("t.page")}</h2>${p.url === null ? "" : `<p><code>${esc(p.url)}</code></p><div class="row"><a class="b" href="${esc(p.url)}?preview=${esc(p.previewKey ?? "")}" target="_blank" rel="noreferrer">${t("t.see")}</a></div>`}</section>` : `<p class="s m">${t("t.none")}</p>`}${done && p !== null && !p.canOpen ? `<div class="note warn"><b>${t(p.approved === false ? "e.not-approved" : "e.not-open-yet")}</b></div>` : ""}`,
+    `${go("show", t("back"))}<span class="grow"></span>${done ? `${button("do-test", t("t.again"))}${p?.approved === false ? go("day", t("ready.b"), true) : button("do-open", t("publish"), { main: true, off: !p?.canOpen })}` : button("do-test", t(d.steps.length > 0 ? "t.again" : "t.run"), { main: true, off: d.testing })}`);
   },
 
   day: () => {
@@ -191,6 +192,25 @@ async function act(what, body = {}) {
   if (error === "agreement-changed") agreement = null, (f.agree = false);
   return error === null;
 }
+/** A question on top of the page. True only when the person says yes; Escape and a press outside are no. */
+function ask(title, body, yes, danger = false) {
+  const from = document.activeElement?.id ?? "";
+  const box = document.createElement("dialog");
+  box.setAttribute("aria-labelledby", "ask-title");
+  box.setAttribute("aria-describedby", "ask-text");
+  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${title}</h2><p id="ask-text">${body}</p><div class="row"><button class="b" id="ask-no" value="no" autofocus>${t("ask.no")}</button><button class="b ${danger ? "danger" : "p"}" id="ask-yes" value="yes">${yes}</button></div></form>`;
+  document.body.append(box);
+  box.addEventListener("click", (e) => e.target === box && box.close("no"));
+  box.showModal();
+  return new Promise((done) =>
+    box.addEventListener("close", () => {
+      box.remove();
+      // The button may have been drawn again meanwhile.
+      if (from !== "") document.getElementById(from)?.focus();
+      done(box.returnValue === "yes");
+    }),
+  );
+}
 /** Signs in first when it is needed, and comes back. */
 function signedIn(back, then) {
   if (ready()) return then();
@@ -220,16 +240,22 @@ const CLICK = {
     to(first ? "test" : "day");
   },
   "do-test": () => act("test"),
-  "do-open": () => signedIn("day", async () => {
+  "do-open": () => (d.mayOpen && !ready() ? act("open") : signedIn("day", async () => {
     if (!(await act("open"))) return;
     // This computer stands in a hall where many pass: nobody stays signed in.
     f.filled = false;
     await act("out");
     after = null;
     to("day");
-  }),
-  "do-close": () => signedIn("day", () => (confirm(t("close.sure")) ? act("close") : null)),
-  "do-same": () => (confirm(t("other.sure", { name: d.program.name })) ? act("same") : null),
+  })),
+  // No sign-in: when something is wrong the page must go at once.
+  "do-close": async () => {
+    if (!(await ask(t("close.title"), t("close.sure"), t("close"), true)) || (await act("close")) || error !== "signed-out") return;
+    // This computer may not any more: a person can.
+    after = "day";
+    to("account");
+  },
+  "do-same": async () => void ((await ask(t("other.title"), t("other.sure", { name: d.program.name }), t("other.same"))) && (await act("same"))),
   change: () => signedIn("show", () => to("show")),
   anew: () => {
     Object.assign(f, { anew: true, agree: false });

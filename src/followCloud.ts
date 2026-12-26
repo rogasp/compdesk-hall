@@ -66,7 +66,7 @@ export function reading(s: Snapshot, children: Children, year: number, childAge 
 
 export type FollowCloudState = "not-paired" | "starting" | "online" | "offline" | "ended" | "not-following";
 /** What the organiser chose in CompDesk. Null = nothing yet. */
-export type Chosen = { children: Children; childAge: number; stream: boolean; open: boolean; url: string | null };
+export type Chosen = { children: Children; childAge: number; stream: boolean; open: boolean; url: string | null; /** This computer closed it, so it may open it again without a sign-in. */ mayOpen?: boolean };
 type Answer = { outcome: "saved" | "old"; missing: number[]; settings?: Chosen | null };
 export type Now = { program: string; version: string; faults: Fault[] };
 

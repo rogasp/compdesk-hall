@@ -47,16 +47,17 @@ the network without encryption. With `HALL_NET` both ports answer that network o
 ## The guide
 
 From a computer with JudoShiai to a published live page, in five languages: find JudoShiai, sign in
-with a code by mail (or send in a new club, which may have to be approved), choose what is shown and
+with a code by mail (or send in a new club, which can do everything but publish until it is approved), choose what is shown and
 how children are named, accept the agreement, test, publish. Until the choices and the agreement are
 saved, nothing about the competition or its athletes leaves the hall. The test looks at real things:
 that JudoShiai answers, which timers are connected, that CompDesk has every category, and that the
 live page has as many matches as JudoShiai. A missing timer does not stop it.
 
 Afterwards the same address shows the day: what works, what does not, the live page's address and
-the addresses for the stream. Changing, closing and opening ask for a sign-in, because it is a
-person who decides. The sign-in is kept in memory only, ends when the page is published and when
-the program stops. While somebody is signed in, anyone who can open the page acts as that person:
+the addresses for the stream. Changing and opening ask for a sign-in, because it is a person who
+decides. Closing does not: the page must go at once when something is wrong, and what this computer
+closed it can open again. The sign-in is kept in memory only, ends when the page is published and
+when the program stops. While somebody is signed in, anyone who can open the page acts as that person:
 with `HALL_CODE`, that is everyone who has the code.
 
 What the organiser changes in CompDesk, for example on the phone, reaches this program within
