@@ -13,11 +13,11 @@ mode (`npm start`) works as before and shares none of its data folder.
 
 | Option                 | Meaning                                                                          |
 | ---------------------- | -------------------------------------------------------------------------------- |
-| `--children <how>`     | Athletes under 15 on the stream: `first` name only (the default), `full` or `none` |
+| `--children <how>`     | Athletes under 15 on the stream and to CompDesk: `first` name only (the default), `full` or `none` |
 | `--data <folder>`      | Settings, log and error reports (`data-follow`)                                   |
 | `--status-port <port>` | The status page (4380), only on this computer                                     |
 | `--strip-port <port>`  | The stream pages (4382), open to the hall                                         |
-| `--cloud <address>`    | Only tested by "Check the hall". Nothing is sent to CompDesk yet (S2.38)          |
+| `--cloud <address>`    | CompDesk. Without it nothing leaves the hall; with it, nothing before the hall is paired |
 
 JudoShiai's password, if it has one, is typed on the page, or given in the
 variable `JUDOSHIAI_PASSWORD`. It is kept as plain text in `settings.json` in the
@@ -41,6 +41,26 @@ in the hall. Do not open the port in a router: the pages are for the hall.
 The status page (4380) answers only to this computer, unless `HALL_CODE` is set:
 then anyone on the hall's network who has the code can open it. The code goes over
 the network without encryption. With `HALL_NET` both ports answer that network only.
+
+## What it sends to CompDesk
+
+Only when it was started with `--cloud` and a person has typed the competition's pairing
+code on the status page, and only while the competition in CompDesk is set to follow. Then:
+
+- each category with its mat, format, athletes and matches (who, winner, points, score), and the
+  next matches of each mat;
+- of each athlete: first and last name, club and country. Athletes under 15, and those whose age
+  is not known, have the first name only, or as `--children` says. **The name is shortened
+  here, before it is sent.** Never a year of birth, only that the athlete counts as a child;
+- this program's version and its fault codes, every 15 seconds.
+
+Nothing is sent twice without need, and nothing waits in a queue: each call lists every category
+with a digest, CompDesk says which it lacks, and those are sent. So without internet the hall goes
+on, and the newest state is sent when it is back. While JudoShiai is off or has no
+competition open, CompDesk keeps what it has. **If another competition is opened in
+JudoShiai, that one is sent.**
+
+The pairing is kept in `follow-pairing.json` in the data folder, readable by the same user only.
 
 ## The strip
 
@@ -112,6 +132,9 @@ The disk comes before the internet, since many halls have none.
 
 ## What was tried
 
+`node e2e/followCloud.mjs` is the trial with CompDesk: see its own lines for what it does.
+
+
 On 2026-12-26, on Linux in containers, with JudoShiai and JudoTimer 4.4.2 (format 5)
 unless something else is said:
 
@@ -139,6 +162,7 @@ competitions, a real golden score, more than two mats.
 | `src/program.ts`                        | The questions to JudoShiai; passes on only what is new                      |
 | `src/follow.ts`                         | What we know, what the strip shows, which faults there are. No network       |
 | `src/listening.ts`                      | Puts them together; the check                                               |
+| `src/followCloud.ts`                    | Sends the competition to CompDesk                                            |
 | `src/log.ts`, `src/report.ts`, `src/replay.ts` | Fault finding                                                        |
 | `src/strip.ts`, `src/page/`             | The stream pages                                                            |
 | `src/followStatus.ts`                   | The page on this computer                                                   |
