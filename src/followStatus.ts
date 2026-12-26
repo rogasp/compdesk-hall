@@ -2,7 +2,9 @@
 /** The page for the person at the computer in listening mode. Only this computer can open it. */
 import http from "node:http";
 import { FAULTS, type Code } from "./faults.ts";
+import { door, type Door } from "./door.ts";
 import type { Listening, Step } from "./listening.ts";
+import { hallOnly } from "./hallNet.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 8);
@@ -80,7 +82,7 @@ function now(s: FollowStatus, address: string): string {
 <p><small>Put the address in OBS as a browser source, 1920 × 1080. Other computers in the hall can open these pages and nothing else here.${s.strip.addresses.length > 1 ? ` This computer has more than one address: ${s.strip.addresses.map(esc).join(", ")}.` : ""}</small></p>`;
 }
 
-export function followStatusServer(hall: Listening, strip: () => StripInfo): http.Server {
+export function followStatusServer(hall: Listening, strip: () => StripInfo, guard: Door = door(undefined)): http.Server {
   let message = "";
   let steps: Step[] | null = null;
   const send = (res: http.ServerResponse, code: number, type: string, body: string, extra = {}) =>
@@ -102,12 +104,14 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo): htt
       message = hall.change((f.get("judoshiai") ?? "").trim(), f.has("clear") ? "" : typed === "" ? null : typed, f.get("timers") ?? "") ?? "Saved.";
     },
   };
-  return http.createServer((req, res) => {
-    // A web page elsewhere must not reach this one through a name that points here.
+  return hallOnly(http.createServer((req, res) => {
+    if (!guard.opens(req, res)) return;
+    // Opened from another computer, the address it used is the one that works for the stream too.
     const host = (req.headers.host ?? "").replace(/:\d+$/, "");
-    if (host !== "localhost" && host !== "127.0.0.1") return send(res, 403, "text/plain", "only on this computer");
+    const info = strip();
+    const seen = /^[a-z0-9.-]+$/i.test(host) && host !== "localhost" && host !== "127.0.0.1" ? { ...info, addresses: [host, ...info.addresses.filter((a) => a !== host)] } : info;
     if (req.method === "GET") {
-      const s = followStatusOf(hall, strip());
+      const s = followStatusOf(hall, seen);
       if (req.url === "/status.json") return send(res, 200, "application/json", JSON.stringify(s));
       if (req.url === "/now") return send(res, 200, "text/html; charset=utf-8", now(s, s.strip.addresses[0] ?? "127.0.0.1"));
       if (req.url === "/") {
@@ -125,5 +129,5 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo): htt
       if (body.length > 2000) req.destroy();
     });
     req.on("end", () => void Promise.resolve(action(new URLSearchParams(body))).then(() => send(res, 303, "text/plain", "", { location: "/" }), () => send(res, 500, "text/plain", "failed")));
-  });
+  }));
 }

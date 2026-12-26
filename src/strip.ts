@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { StripView } from "./follow.ts";
+import { hallOnly } from "./hallNet.ts";
 
 const BEAT_MS = 1_000;
 const MAX_PAGES = 64;
@@ -41,7 +42,7 @@ export class Strip {
 
   constructor(view: (mat: number) => StripView) {
     this.view = view;
-    this.server = http.createServer((req, res) => this.answer(req, res));
+    this.server = hallOnly(http.createServer((req, res) => this.answer(req, res)));
     this.server.maxConnections = MAX_PAGES * 2;
     this.timer = setInterval(() => this.beat(), BEAT_MS);
   }

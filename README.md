@@ -29,7 +29,19 @@ none of their programs.
   has gone.
 - Says which programs it cannot work with, by name, by the message format they
   speak.
-- Shows it all on a simple page that only this computer can open.
+- Shows it all on a simple page that only this computer can open. On a computer
+  without a screen, set `HALL_CODE` (at least 8 characters): then others on the
+  network can open it too, with that code.
+- `HALL_NET` (such as `192.168.1.0/24`) keeps it to the organiser's own network when
+  the computer is on another one as well.
+
+## With Docker
+
+`docker build -t compdesk-hall .` makes an image for ordinary computers and 64-bit
+ARM, such as a Raspberry Pi 4 or 5. It needs `--network host`, `HALL_CODE` and a
+volume at `/data`. CompDesk's `open/box` starts it together with the boards. Tried on
+emulated ARM with JudoShiai and JudoTimer 4.4.2, not on a real Raspberry Pi. With
+`restart: unless-stopped` it also comes back after it has ended itself.
 
 ## Which JudoShiai
 

@@ -2,7 +2,8 @@
 /** Starts the listening mode. JudoShiai mode has its own start, main.ts. See docs/follow.md. */
 import fs from "node:fs";
 import { parseArgs } from "node:util";
-import { myAddresses } from "./find.ts";
+import { door } from "./door.ts";
+import { myAddresses } from "./hallNet.ts";
 import { followStatusServer } from "./followStatus.ts";
 import { Listening } from "./listening.ts";
 import { Strip } from "./strip.ts";
@@ -28,8 +29,9 @@ const port = Number(o["strip-port"]);
 const stripOk = await strip.listen(port).then(() => true, () => false);
 if (!stripOk) hall.log.write("STRIP-1", 0, {}, "fault");
 
-const status = followStatusServer(hall, () => ({ port, ok: stripOk, addresses: myAddresses(), watching: strip.watching }));
-await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), "127.0.0.1", done));
+const guard = door(process.env["HALL_CODE"]);
+const status = followStatusServer(hall, () => ({ port, ok: stripOk, addresses: myAddresses(), watching: strip.watching }), guard);
+await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), guard.host, done));
 const unwatch = watch();
 // The last thing written here: a console window can hold a program that writes to it.
 console.log(`Listening. Open http://localhost:${o["status-port"]} on this computer.`);

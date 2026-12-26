@@ -3,6 +3,7 @@
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { Cloud, cloudAddress, CloudError, pair } from "./cloud.ts";
+import { door } from "./door.ts";
 import { Hall } from "./hall.ts";
 import { statusOf, statusServer } from "./status.ts";
 import { Store } from "./store.ts";
@@ -35,8 +36,9 @@ const onPair = async (code: string) => {
 };
 if (o.code !== undefined && store.pairing === null) await onPair(o.code);
 
-const status = statusServer(() => statusOf(hall, timers, cloud), onPair);
-await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), "127.0.0.1", done));
+const guard = door(process.env["HALL_CODE"]);
+const status = statusServer(() => statusOf(hall, timers, cloud), onPair, guard);
+await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), guard.host, done));
 await timers.listen();
 cloud.start();
 log(`hall program started; open http://localhost:${o["status-port"]}`);

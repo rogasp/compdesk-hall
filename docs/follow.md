@@ -38,7 +38,9 @@ computer is another computer. There is no login. Accepted by Roger, 2026-12-26. 
 It can only be read. A page from the internet cannot reach it through a browser
 in the hall. Do not open the port in a router: the pages are for the hall.
 
-The status page (4380) answers only to this computer.
+The status page (4380) answers only to this computer, unless `HALL_CODE` is set:
+then anyone on the hall's network who has the code can open it. The code goes over
+the network without encryption. With `HALL_NET` both ports answer that network only.
 
 ## The strip
 

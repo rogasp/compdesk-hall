@@ -4,8 +4,8 @@
  * themselves: a program behind a firewall does not hear the question but is still heard.
  */
 import dgram from "node:dgram";
-import os from "node:os";
 import { ANNOUNCE } from "./wire.ts";
+import { myAddresses } from "./hallNet.ts";
 
 const ASK_MS = 3_000;
 /** They say hello every ten seconds. */
@@ -38,9 +38,6 @@ export function choose(found: readonly Found[], program: Found["program"], mat: 
   if (now !== null && (seen.includes(now) || (up && !mine.some((f) => f.address === now)))) return now;
   return seen[0] ?? null;
 }
-
-export const myAddresses = () =>
-  Object.values(os.networkInterfaces()).flatMap((x) => (x ?? []).filter((a) => a.family === "IPv4" && !a.internal).map((a) => a.address));
 
 export class Finder {
   private readonly heard = new Map<string, Heard>();
