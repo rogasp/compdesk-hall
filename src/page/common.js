@@ -34,3 +34,29 @@ export const ICON = {
   spin: () => `<div class="spin" role="img" aria-label="${t("i.spin")}"></div>`,
 };
 export const check = (icon, title, right = "", under = "") => `<div class="check is-${icon}">${ICON[icon]()}<b>${title}</b><span class="s m right">${right}</span>${under === "" ? "" : `<span class="s m under">${under}</span>`}</div>`;
+
+/**
+ * Makes what stands on the page like `html` and touches only what differs, so that where the person
+ * has scrolled to, what is marked and which button is chosen all stay. Not for fields to type in.
+ */
+export function patch(place, html) {
+  const next = document.createElement("template");
+  next.innerHTML = html;
+  same(place, next.content);
+}
+function same(had, want) {
+  const [old, fresh] = [[...had.childNodes], [...want.childNodes]];
+  fresh.forEach((w, i) => {
+    const h = old[i];
+    if (h === undefined) return void had.append(w);
+    if (h.nodeType !== w.nodeType || h.nodeName !== w.nodeName || h.id !== w.id) return void h.replaceWith(w);
+    if (w.nodeType === Node.TEXT_NODE) {
+      if (h.data !== w.data) h.data = w.data;
+      return;
+    }
+    for (const { name } of [...h.attributes]) if (!w.hasAttribute(name)) h.removeAttribute(name);
+    for (const { name, value } of w.attributes) if (h.getAttribute(name) !== value) h.setAttribute(name, value);
+    same(h, w);
+  });
+  for (const h of old.slice(fresh.length)) h.remove();
+}

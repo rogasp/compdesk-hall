@@ -133,7 +133,7 @@ function draw() {
   if (next === drawn) return;
   const had = document.activeElement?.id ?? "";
   view.innerHTML = drawn = next;
-  if (had !== "") document.getElementById(had)?.focus();
+  if (had !== "") document.getElementById(had)?.focus({ preventScroll: true });
 }
 function to(step) {
   error = null;
@@ -190,7 +190,7 @@ function ask(title, body, yes, danger = false) {
     box.addEventListener("close", () => {
       box.remove();
       // The button may have been drawn again meanwhile.
-      if (from !== "") document.getElementById(from)?.focus();
+      if (from !== "") document.getElementById(from)?.focus({ preventScroll: true });
       done(box.returnValue === "yes");
     }),
   );

@@ -4,7 +4,7 @@
  * error report and the settings. The upper part is drawn again as things change; the forms are not, so
  * that nothing typed is lost.
  */
-import { check, esc, fault, knowFaults, lang, t } from "/common.js";
+import { check, esc, fault, knowFaults, lang, patch, t } from "/common.js";
 
 const view = document.getElementById("view");
 const at = (ms) => new Intl.DateTimeFormat(lang(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(ms);
@@ -78,10 +78,7 @@ function draw() {
   // Without a pairing, or when it has ended, it is made here. The guide does it by itself.
   document.getElementById("pair").hidden = !(s.cloud !== null && (s.cloud.state === "not-paired" || s.cloud.state === "ended"));
   const next = now();
-  if (next === drawn) return;
-  const had = document.activeElement?.id ?? "";
-  place.innerHTML = drawn = next;
-  if (had.startsWith("copy-")) document.getElementById(had)?.focus();
+  if (next !== drawn) patch(place, (drawn = next));
 }
 async function look() {
   try {
