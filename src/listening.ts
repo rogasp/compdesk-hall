@@ -7,7 +7,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { FAULTS, type Code } from "./faults.ts";
-import { Finder, myAddresses, type Found } from "./find.ts";
+import { choose, Finder, myAddresses, type Found } from "./find.ts";
 import { emptyState, Follow, type Children, type Input, type Match } from "./follow.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
@@ -45,14 +45,14 @@ export class Listening {
   private readonly options: Options;
   private found: Found[] = [];
   private readonly timer: NodeJS.Timeout;
-  private lines = 0;
+  private ticks = 0;
 
   constructor(options: Options) {
     this.options = options;
     this.core = new Follow(options.children, emptyState(Date.now()));
     this.log = new HallLog(path.join(options.data, "log"));
     this.settings = this.load();
-    this.log.onDisk = (ok) => this.here("DISK-1", !ok);
+    this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
@@ -65,8 +65,8 @@ export class Listening {
     this.connect();
     this.timer = setInterval(() => {
       if (options.find !== false) this.here("NET-1", myAddresses().length === 0);
-      // A full disk is tried again now and then, not only at the next event.
-      if (++this.lines % 20 === 0 && this.core.state.here.includes("DISK-1")) this.here("DISK-1", !this.diskWorks());
+      // One line in the log may fit on a disk that is full, so only this test takes the fault away.
+      if (++this.ticks % (this.core.state.here.includes("DISK-1") ? 10 : 120) === 0) this.here("DISK-1", !this.diskWorks());
       this.connect();
       this.take({ t: Date.now(), k: "tick" });
     }, TICK_MS);
@@ -117,13 +117,8 @@ export class Listening {
 
   /** Which computer to ask and listen to: what a person typed, else what was found. */
   private connect(): void {
-    const at = (program: Found["program"], mat: number, typed: string | undefined, now: string | null, up: boolean): string | null => {
-      if (typed !== undefined && typed !== "") return typed;
-      const seen = this.found.filter((f) => f.program === program && f.mat === mat).map((f) => f.address);
-      // Stays with the one it has, as long as that one is there or still talks to us.
-      if (now !== null && (up || seen.includes(now))) return now;
-      return seen[0] ?? null;
-    };
+    const at = (program: Found["program"], mat: number, typed: string | undefined, now: string | null, up: boolean) =>
+      typed !== undefined && typed !== "" ? typed : choose(this.found, program, mat, now, up);
     const t = Date.now();
     const s = this.core.state;
     const main = at("JudoShiai", 0, this.settings.judoshiai, this.program?.address ?? null, s.program.link === "ok");
@@ -205,7 +200,11 @@ export class Listening {
       { what: "This computer's network", run: () => (myAddresses().length === 0 ? "NET-1" : null) },
       { what: "JudoShiai", run: () => this.checkProgram() },
       ...(this.core.mats.length === 0 ? [{ what: "The timers", run: () => "TIMER-1" as const }] : this.core.mats.map((mat) => ({ what: `Mat ${String(mat)}: JudoTimer`, mat, run: () => this.checkTimer(mat) }))),
-      { what: "This computer's disk", run: () => (this.diskWorks() ? null : "DISK-1") },
+      { what: "This computer's disk", run: () => {
+        const works = this.diskWorks();
+        this.here("DISK-1", !works);
+        return works ? null : "DISK-1";
+      } },
       { what: "Internet", run: async () => ((await Promise.all(this.options.internet.map(reaches))).includes(true) ? null : "NET-2") },
       { what: "CompDesk", used: this.options.cloud !== "", run: async () => ((await answers(this.options.cloud)) ? null : "CLOUD-1") },
     ];
@@ -231,9 +230,8 @@ export class Listening {
       await this.program.probe();
       return null;
     } catch (e) {
-      const heard = this.found.some((f) => f.program === "JudoShiai" && f.address === this.program?.address);
-      const code = e instanceof Refused ? e.code : "JS-5";
-      return !heard && (code === "JS-2" || code === "JS-3" || code === "JS-6") ? "JS-1" : code;
+      // The page has more to go by than one question: the same fault here as there.
+      return this.core.faults.find((f) => f.code.startsWith("JS-"))?.code ?? (e instanceof Refused ? e.code : "JS-5");
     }
   }
   /** Uses the connection we have: a new one would take another of the timer's four places. */

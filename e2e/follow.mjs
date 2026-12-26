@@ -71,7 +71,7 @@ try {
     say(`slowest answer from JudoShiai lately: ${s.program.slowest} ms`);
   } else if (what === "demo") {
     await lab.network();
-    say("starting JudoShiai, two JudoTimers and our program, with made-up names; this takes about a minute");
+    say("starting JudoShiai, two JudoTimers and our program, with made-up names");
     await lab.prepare();
     await lab.startMain();
     fs.rmSync(path.join(out, "data"), { recursive: true, force: true });
@@ -83,9 +83,11 @@ try {
     say(`Stream strip mat 1: ${lab.STRIP}/mat/1?preview&lang=sv`);
     say(`Stream strip mat 2: ${lab.STRIP}/mat/2?preview&lang=sv`);
     say("The matches play by themselves. Press Ctrl-C to stop and remove it all.");
-    const mat = async (t, count) => {
+    const mat = async (t, no, count) => {
       for (let i = 0; on && i < count; i++) {
-        await sleep(5000);
+        // A timer whose clock runs before its match has come takes no match.
+        await until("the next match", async () => !on || (await status()).mats.find((m) => m.mat === no)?.view.phase === "next", 60).catch(() => {});
+        await sleep(4000);
         const keys = [["F2", "F7", "F1"], ["F4", "F6", "F6"], ["F3", "F8", "F2", "F2"], ["F5"]][i % 4];
         await t.focus();
         await t.clock(true);
@@ -98,7 +100,8 @@ try {
         if (on) await t.confirm();
       }
     };
-    await Promise.all([mat(timers[0], 11), mat(timers[1], 10)]);
+    await Promise.all([mat(timers[0], 1, 11), mat(timers[1], 2, 10)]);
+    if (on) say("All matches are done. The pages stay until you press Ctrl-C.");
     while (on) await sleep(500);
   } else if (what !== "clean") throw new Error("usage: node e2e/follow.mjs compare | demo | clean");
 } catch (e) {

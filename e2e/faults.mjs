@@ -57,6 +57,7 @@ const parts = {
     await until("connected", async () => (await lab.status()).program.link === "ok");
     await firewall(N.main, "-A", "INPUT", "-p", "tcp", "--dport", "8088", "-j", "DROP");
     await page("JudoShiai's computer gets a firewall during the competition", "JS-6", { alone: false });
+    await page("the same firewall, a while later", "JS-2", { alone: false, seconds: 60 });
     await lab.startHall();
     await page("the firewall is there from the start", "JS-2", { alone: false });
     await firewall(N.main, "-F");
@@ -95,9 +96,20 @@ const parts = {
     await page("a second timer is set to mat 1", "TIMER-7 mat 1", { check: "TIMER-7" });
     await quiet("rm", "-f", "hall-follow-extra");
     await well(80);
+    await quiet("rm", "-f", a.name, b.name);
+    const was = (await lab.status()).mats.map((m) => m.address);
+    await b.start({ docker: ["--ip", was[0]] });
+    await a.start({ docker: ["--ip", was[1]] });
+    await until("the two computers have changed mats", async () => {
+      const s = await lab.status();
+      return s.faults.length === 0 && s.mats.length === 2 && s.mats.every((m) => m.link === "up" && m.view.phase === "next") && s.mats[0].match?.category === "Trial A8" && s.mats[1].match?.category === "Trial B5";
+    }, 60);
+    const is = (await lab.status()).mats.map((m) => m.address);
+    ok(`two computers change mats: followed on the right mat (${was} is now ${is})`, was[0] === is[1] && was[1] === is[0]);
     await d("exec", "-d", "-e", "DISPLAY=:9", b.name, "sh", "-c", "mkdir -p /tmp/h; printf '[preferences]\\ntatami=3\\n' > /tmp/h/judotimer.ini; XDG_DATA_HOME=/tmp/h exec /build/judotimer/obj-linux/judotimer");
     await page("two timers on one computer", "TIMER-3 mat 2", { check: "TIMER-3", alone: false });
     await quiet("rm", "-f", b.name);
+    await until("both forgotten", async () => !(await lab.codes()).some((c) => c.startsWith("TIMER-3")), 60);
     await fake("hall-follow-new", "JudoTimer tatami=2 master/9.0", 2312, `require("net").createServer(s=>{s.on("error",()=>{});const b=Buffer.alloc(300);b[0]=9;b[1]=13;s.write(Buffer.concat([Buffer.from([255,253]),b,Buffer.from([255,252])]))})`);
     await page("a timer that speaks in an unknown way", "TIMER-4 mat 2", { check: "TIMER-4", seconds: 70, alone: false });
     await d("rm", "-f", "hall-follow-new");
@@ -109,9 +121,15 @@ const parts = {
     const [a] = await lab.pair();
     await well();
     const running = async () => {
-      await a.focus();
-      await a.clock(true);
-      await until("the score on the strip", async () => (await strip(1)) === "live");
+      // A timer whose clock runs before its first match has come takes no match.
+      await until("a match on the timer", async () => ["next", "live"].includes(await strip(1)));
+      // The window with the names may come up after the first look.
+      await until("the score on the strip", async () => {
+        await a.focus();
+        await a.clock(true);
+        await sleep(1500);
+        return (await strip(1)) === "live";
+      });
       await a.key("F2");
       await sleep(1200);
     };

@@ -143,7 +143,6 @@ export class Program {
   private readonly said = new Map<string, string>();
   private mats: number[] = [];
   private rest = 0;
-  private answered = false;
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
   /** How long the slowest answer took lately, for the status page. */
@@ -205,13 +204,10 @@ export class Program {
       const m = this.matches.news((await this.table("matches", ["category", "number", "blue", "white", "blue_points", "white_points"])).map(readMatch));
       this.tell(m && { k: "matches", ...m });
       for (const mat of this.mats) this.tell({ k: "queue", mat, queue: readQueue(await this.question({ op: "matches", tatami: mat })) });
-      this.answered = true;
       this.tell({ k: "program", link: "ok" });
     } catch (e) {
       const r = e instanceof Refused ? e : new Refused("JS-5", "UNEXPECTED");
-      // Silence from one that has answered is not a firewall.
-      const code: Code = this.answered && (r.code === "JS-2" || r.code === "JS-3") ? "JS-6" : r.code;
-      this.tell({ k: "program", link: code, ...(r.error === null ? {} : { error: r.error }) });
+      this.tell({ k: "program", link: r.code, ...(r.error === null ? {} : { error: r.error }) });
     }
     if (!this.closed) this.timer = setTimeout(() => void this.round(), MATCHES_MS);
   }

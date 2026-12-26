@@ -108,6 +108,26 @@ The disk comes before the internet, since many halls have none.
 - **Play a report again**: `npm run replay -- <report.json>`. It says each thing the
   strips and the fault list did, and if it is the same as in the hall.
 
+## What was tried
+
+On 2026-12-26, on Linux in containers, with JudoShiai and JudoTimer 4.4.2 (format 5)
+unless something else is said:
+
+| Tried                                                                           | Outcome                                             |
+| ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 21 matches on two mats, one result corrected, this program killed and restarted  | JudoShiai's matches the same as without this program |
+| A key pressed on the timer until the strip shows it                               | 10 ms as a rule, 14 ms at most (one computer)        |
+| The timer freezes, or its cable is pulled, while the clock runs                   | No score after about 3 s                            |
+| This program freezes                                                             | No score after 2.4 to 2.9 s                         |
+| Two computers change mats with each other                                         | Followed on the right mat; no score meanwhile       |
+| 77 categories, 613 athletes, 846 matches                                         | Answers within 52 ms                                |
+| A listener that never reads, with small network buffers                           | **The timer's clock stood still after about 12 s**, and went on when the listener was ended |
+| The timer of the unreleased 4.5 (format 7), matches from our JudoShiai mode       | Match, score, clock and winner on the strip          |
+| The faults in `faults.md`                                                        | Each caused with the real programs, except CLOUD-1, which has only been caused in the tests, and TIMER-4 and JS-5, caused with stand-ins |
+
+**Not tried:** Windows, OBS itself, a real hall's network, versions before 4.4.2, team
+competitions, a real golden score, more than two mats.
+
 ## The parts
 
 | File                                    | Does                                                                        |

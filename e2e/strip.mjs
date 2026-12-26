@@ -93,6 +93,7 @@ try {
   await until("the score is gone", async () => (await cells(page)) === "", 10);
   ok(`our program is killed: the score is gone after ${Date.now() - t} ms`, true);
   await d("start", N.hall);
+  await lab.noInternet();
   t = Date.now();
   await until("the score is back", async () => (await cells(page)) !== "", 30);
   ok(`started again: the score is back after ${Date.now() - t} ms, by itself`, true);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { FAULTS } from "../src/faults.ts";
-import { parseHello } from "../src/find.ts";
+import { choose, parseHello, stillTrue, type Found } from "../src/find.ts";
 import { bare, emptyState, Follow, sameName, type Athlete, type Children, type Input } from "../src/follow.ts";
 import { HallLog } from "../src/log.ts";
 import { Recorder } from "../src/report.ts";
@@ -77,6 +77,24 @@ test("finds the programs by what they say, and leaves the second displays alone"
   assert.deepEqual(parseHello(say("JudoTimer tatami=3 master/4.4.2"), "10.0.0.3"), { program: "JudoTimer", mat: 3, address: "10.0.0.3", version: "4.4.2" });
   assert.equal(parseHello(say("JudoTimer tatami=3 slave/4.4.2"), "10.0.0.4"), null);
   assert.equal(parseHello(say("SomethingElse/1.0"), "10.0.0.5"), null);
+});
+
+test("two timers that change mats with each other: the old mat is forgotten, and the new one is followed", () => {
+  const on = (mat: number, address: string): Found => ({ program: "JudoTimer", mat, address, version: "4.4.2" });
+  const heard = [{ found: on(1, "A"), at: 0 }, { found: on(2, "B"), at: 0 }, { found: on(2, "A"), at: 12_000 }, { found: on(1, "B"), at: 12_000 }];
+  const left = stillTrue(heard, 12_000).map((x) => x.found);
+  assert.deepEqual(left, [on(2, "A"), on(1, "B")]);
+  // The connection to A works, but A has said that it is mat 2 now.
+  assert.equal(choose(left, "JudoTimer", 1, "A", true), "B");
+  assert.equal(choose(left, "JudoTimer", 2, "B", true), "A");
+  // Two timers on one computer both go on saying theirs.
+  const both = [{ found: on(1, "A"), at: 9_000 }, { found: on(2, "A"), at: 12_000 }];
+  assert.equal(stillTrue(both, 12_000).length, 2);
+  // Not heard at all, but the connection works: kept. Heard elsewhere and not connected: changed.
+  assert.equal(choose([], "JudoTimer", 1, "A", true), "A");
+  assert.equal(choose([], "JudoTimer", 1, "A", false), null);
+  assert.equal(choose([on(1, "C")], "JudoTimer", 1, "A", false), "C");
+  assert.equal(stillTrue([{ found: on(1, "A"), at: 0 }], 36_000).length, 0);
 });
 
 test("the strip goes from the next match to the score and the winner", () => {
@@ -205,6 +223,14 @@ test("tells the faults of the hall apart", () => {
   assert.deepEqual(codes(lost), []);
   lost.take({ k: "found", found: [lost.found("10.0.0.2", "JudoShiai", 0), lost.found("10.0.0.3"), lost.found("10.0.0.4", "JudoTimer", 0)] });
   assert.deepEqual(codes(lost), ["TIMER-8 0"]);
+  // A firewall that comes in the middle of the day: first it looks as if JudoShiai has stopped.
+  const wall = hall();
+  wall.take({ k: "program", link: "JS-2" });
+  assert.deepEqual(codes(wall), ["JS-6 0"]);
+  wall.take({ k: "tick" }, 41_000);
+  assert.deepEqual(codes(wall), ["JS-2 0"], "still heard, so it lives");
+  wall.take({ k: "found", found: [wall.found("10.0.0.3")] });
+  assert.deepEqual(codes(wall), ["JS-6 0"], "not heard any more: it has stopped");
   // A typed address where nobody has been heard is "not found", not "firewall".
   const typed = hall();
   typed.core.state.program.heard = 0;

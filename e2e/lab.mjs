@@ -41,7 +41,7 @@ export async function clean() {
 export async function network() {
   await clean();
   fs.mkdirSync(out, { recursive: true });
-  await d("network", "create", "-o", "com.docker.network.bridge.enable_ip_masquerade=false", N.net);
+  await d("network", "create", "--subnet", "10.213.7.0/24", "-o", "com.docker.network.bridge.enable_ip_masquerade=false", N.net);
 }
 
 /** Our own question to JudoShiai, for the trial. */
@@ -60,8 +60,8 @@ export async function startMain(ini = "") {
   if (ini === "") await until("JudoShiai answers", () => ask({ op: "categories" }));
 }
 
-/** Two classes with 13 made-up athletes, some of them children, drawn by JudoShiai itself. */
-export async function prepare() {
+/** Two classes with 13 made-up athletes, some of them children, drawn by JudoShiai itself; and `more` classes of eight. */
+export async function prepare(more = 0) {
   await quiet("rm", "-f", N.main);
   const people = [
     ["PROVNAMN", "Örjan", 2001, "Testbyns Judo"], ["TESTSSON", "Åke", 1998, "Dojo Påhittet"], ["EXEMPEL", "Émile", 2003, "Exempel JK"], ["WEISSMUSTER", "Jörg", 1999, "Testbyns Judo"],
@@ -80,6 +80,9 @@ def put(t,**row):
 for ix,name,mat in ((10001,'Trial A8',1),(10002,'Trial B5',2)): put('categories',index=ix,category=name,tatami=mat,group=1,color='rgb(255,255,255)')
 for text,weight in (('Trial A8','x'),('Trial B5','x')): put('catdef',age=1000,agetext=text,flags=1,weight=60000,weighttext=weight,matchtime=180,pintimekoka=0,pintimeyuko=5,pintimewazaari=10,pintimeippon=20,resttime=0,gstime=0,reptime=0,layout='')
 for i,(last,first,born,club) in enumerate(people): put('competitors',index=10+i,last=last,first=first,birthyear=born,club=club,country='SWE',regcategory='',weight=60000,visible=1,category='Trial A8' if i<8 else 'Trial B5',id='',comment='',coachid='')
+for n in range(${more}):
+    put('categories',index=10100+n,category='More %d'%n,tatami=1+n%2,group=2,color='rgb(255,255,255)')
+    for i in range(8): put('competitors',index=1000+n*8+i,last='PROV%d'%(n*8+i),first='Test',birthyear=2000,club='Testbyns Judo',country='SWE',regcategory='',weight=60000,visible=1,category='More %d'%n,id='',comment='',coachid='')
 c.commit()`;
   // The only time the file is changed by us: before JudoShiai is started.
   await d("run", "-d", "--name", N.main, "--network", N.net, IMAGE, "sleep", "60");
@@ -87,9 +90,9 @@ c.commit()`;
   await d("exec", N.main, "python3", "-c", py);
   await d("cp", `${N.main}:/comp.shi`, path.join(out, "start.shi"));
   await startMain();
-  await ask({ op: "draw", cat: [10001, 10002] });
+  await ask({ op: "draw", cat: [10001, 10002, ...Array.from({ length: more }, (_, n) => 10100 + n)] });
   await until("the draw", async () => (await table()).length > 10);
-  await sleep(1500);
+  await sleep(more > 0 ? 8000 : 1500);
   await d("stop", "-t", "5", N.main);
   await d("cp", `${N.main}:/comp.shi`, path.join(out, "start.shi"));
 }
@@ -106,7 +109,7 @@ export async function startHall(...given) {
 }
 /** Everything outside the hall's own network is out of reach for our program. */
 export const noInternet = () => d("run", "--rm", "--network", `container:${N.hall}`, "--cap-add", "NET_ADMIN", "--entrypoint", "sh", "hall-follow-tools", "-c",
-  "for a in 127.0.0.0/8 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do iptables -A OUTPUT -d $a -j ACCEPT; done; iptables -A OUTPUT -j DROP");
+  "for a in 127.0.0.0/8 10.213.7.0/24 224.0.0.0/4; do iptables -A OUTPUT -d $a -j ACCEPT; done; iptables -A OUTPUT -j DROP");
 export const status = async () => (await fetch(`${STATUS}/status.json`)).json();
 export const press = (what, form = {}) => fetch(`${STATUS}${what}`, { method: "POST", redirect: "manual", headers: { origin: STATUS }, body: new URLSearchParams(form) });
 export const codes = async () => (await status()).faults.map((f) => `${f.code}${f.mat ? ` mat ${f.mat}` : ""}`);
@@ -138,9 +141,9 @@ export function timer(mat, name = N.t(mat)) {
   return {
     name, x, key, shot, stands,
     /** The mat is set as from the timer's own menu: given with -t it is not told to others. */
-    async start({ ini = `[preferences]\\ntatami=${mat}\\n`, image = IMAGE, options = "" } = {}) {
+    async start({ docker = [], ini = `[preferences]\\ntatami=${mat}\\n`, image = IMAGE, options = "" } = {}) {
       await quiet("rm", "-f", name);
-      await d("run", "-d", "--name", name, "--network", N.net, "-e", "DISPLAY=:9", image, "sh", "-c",
+      await d("run", "-d", "--name", name, "--network", N.net, ...docker, "-e", "DISPLAY=:9", image, "sh", "-c",
         `${ini === "" ? "" : `mkdir -p /root/.local/share && printf '${ini}' > /root/.local/share/judotimer.ini; `}Xvfb :9 -screen 0 1100x700x24 & sleep 1; openbox & exec /build/judotimer/obj-linux/judotimer ${options} >/tmp/timer.log 2>&1`);
     },
     async window() {

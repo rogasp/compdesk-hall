@@ -31,8 +31,8 @@ export class HallLog {
   private size = 0;
   /** The last lines, also when the disk is full. */
   readonly recent: Line[] = [];
-  /** Null when the last line was saved. */
-  onDisk: (ok: boolean) => void = () => {};
+  /** A line could not be saved. */
+  onFull: () => void = () => {};
 
   constructor(folder: string) {
     this.folder = folder;
@@ -50,9 +50,8 @@ export class HallLog {
     if (this.recent.length > 5000) this.recent.splice(0, 1000);
     try {
       this.save(`${JSON.stringify(line)}\n`, t);
-      this.onDisk(true);
     } catch {
-      this.onDisk(false);
+      this.onFull();
     }
   }
 

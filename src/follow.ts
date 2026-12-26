@@ -52,7 +52,7 @@ type Board = {
 };
 type State = {
   started: number;
-  program: { link: "none" | "ok" | Code; address: string | null; heard: number };
+  program: { link: "none" | "ok" | Code; address: string | null; heard: number; since: number };
   found: Found[];
   info: Info;
   classes: Record<string, Klass>;
@@ -89,13 +89,15 @@ const SILENT_MS = 3_000;
 const WIN_MS = 4_500;
 /** Without word from JudoShiai a lost match is not shown longer than this. */
 const LOST_MS = 10 * 60_000;
+/** One that has stopped is no longer heard on the network after this time. */
+const SURELY_HEARD_MS = 40_000;
 
 const board = (): Board => ({
   address: null, link: "none", format: null, heard: 0, match: null, namesUp: false, clock: null, rest: false, running: false, golden: false, down: false,
   hold: { seconds: 0, on: false, side: 0 }, first: [0, 0, 0, 0], second: [0, 0, 0, 0], win: null,
 });
 export const emptyState = (t: number): Snapshot => ({
-  started: t, program: { link: "none", address: null, heard: 0 }, found: [], info: { year: null, mats: 0, yuko: true },
+  started: t, program: { link: "none", address: null, heard: 0, since: t }, found: [], info: { year: null, mats: 0, yuko: true },
   classes: {}, athletes: {}, matches: {}, queue: {}, boards: {}, here: [], faults: {}, shown: {},
 });
 
@@ -133,7 +135,7 @@ export class Follow {
     switch (x.k) {
       case "found": s.found = x.found; break;
       case "address":
-        if (x.mat === 0) s.program = { link: "none", address: x.address, heard: s.program.heard };
+        if (x.mat === 0) s.program = { link: "none", address: x.address, heard: s.program.heard, since: x.t };
         else {
           const b = this.board(x.mat);
           b.address = x.address;
@@ -141,6 +143,7 @@ export class Follow {
         }
         break;
       case "program":
+        if (x.link === "ok" || s.program.link === "ok" || s.program.link === "none") s.program.since = x.t;
         s.program.link = x.link;
         if (x.link === "ok") s.program.heard = x.t;
         break;
@@ -251,7 +254,12 @@ export class Follow {
     if (link === "none") {
       if (waited) add("JS-1");
       // An address that a person typed, where nothing has been heard: it is not there.
-    } else if (link !== "ok") add((link === "JS-2" || link === "JS-3" || link === "JS-6") && !heardMain && s.program.heard === 0 ? "JS-1" : link);
+    } else if (link === "JS-2" || link === "JS-3" || link === "JS-6") {
+      // It has answered before: most likely it has stopped. If it is still heard after a while, it lives
+      // and something stops us.
+      if (s.program.heard > 0) add(heardMain && t - s.program.since > SURELY_HEARD_MS ? link : "JS-6");
+      else add(heardMain ? link : "JS-1");
+    } else if (link !== "ok") add(link);
     // A mat given only when the timer was started is not in what it says to others.
     const followed = new Set(Object.values(s.boards).map((b) => b.address));
     if (s.found.some((f) => f.program === "JudoTimer" && f.mat === 0 && !followed.has(f.address))) add("TIMER-8");
