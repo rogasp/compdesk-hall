@@ -55,6 +55,24 @@ function syncFolder(folder: string): void {
   }
 }
 
+export function readFile<T>(folder: string, name: string): T | null {
+  const file = path.join(folder, name);
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as T) : null;
+}
+/** Replaced whole, never half. On disk when this returns. */
+export function replaceFile(folder: string, name: string, value: unknown): void {
+  const file = path.join(folder, name);
+  const f = fs.openSync(`${file}.new`, "w", 0o600);
+  try {
+    fs.writeSync(f, JSON.stringify(value));
+    fs.fsyncSync(f);
+  } finally {
+    fs.closeSync(f);
+  }
+  fs.renameSync(`${file}.new`, file);
+  syncFolder(folder);
+}
+
 export class Store {
   readonly lines: Line[] = [];
   private readonly folder: string;
@@ -92,20 +110,10 @@ export class Store {
   }
 
   private read<T>(name: string): T | null {
-    const file = path.join(this.folder, name);
-    return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as T) : null;
+    return readFile(this.folder, name);
   }
   private replace(name: string, value: unknown): void {
-    const file = path.join(this.folder, name);
-    const f = fs.openSync(`${file}.new`, "w", 0o600);
-    try {
-      fs.writeSync(f, JSON.stringify(value));
-      fs.fsyncSync(f);
-    } finally {
-      fs.closeSync(f);
-    }
-    fs.renameSync(`${file}.new`, file);
-    syncFolder(this.folder);
+    replaceFile(this.folder, name, value);
   }
 
   get pairing(): Pairing | null {

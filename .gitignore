@@ -1,4 +1,5 @@
 node_modules/
 data/
+data-follow/
 e2e/out/
 e2e/*.log

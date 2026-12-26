@@ -2,10 +2,10 @@
 /** The hall's network: their timers find this program, get their mat's matches and give results. */
 import dgram from "node:dgram";
 import net from "node:net";
-import os from "node:os";
 import type { ReportedScore } from "@compdesk/sport-judo";
 import type { Hall, Person, Serving } from "./hall.ts";
 import { ANNOUNCE, announcement, encode, FORMATS, GOLDEN_SCORE, otherFormat, PORT, PROGRAM, reader, TIMER, TYPE, unpackScore, type Format, type Message, type Values } from "./wire.ts";
+import { hallOnly, myAddresses } from "./hallNet.ts";
 
 const ME = 1_234_567;
 /** The timer says hello every four seconds; one that has been silent this long has gone. */
@@ -36,9 +36,9 @@ export type Client = {
   heard: number;
 };
 
-const people = (p: Person) => [p.name, "", "", p.club].join("\t").replace(/[\r\n]/g, " ");
 const clean = (s: string) => s.replace(/[\t\r\n]/g, " ");
-const person = (p: Person): Person => ({ name: clean(p.name), club: clean(p.club) });
+/** The timer reads last name, first name, country and club. */
+const people = (p: Person) => [p.last, p.first, "", p.club].map(clean).join("\t");
 
 /** Our white, the athlete called first, is the timer's first row; its fields for that row say "blue". */
 export function nextMatch(mat: number, serving: Serving | null): Values {
@@ -57,13 +57,13 @@ export function nextMatch(mat: number, serving: Serving | null): Values {
     pin_yuko: r.osaekomi.yukoSeconds ?? 0,
     cat_1: clean(bout.category),
     abrv_1: clean(bout.category),
-    blue_1: people(person(bout.white)),
-    white_1: people(person(bout.blue)),
+    blue_1: people(bout.white),
+    white_1: people(bout.blue),
     ...(next === null ? {} : {
       cat_2: clean(next.category),
       abrv_2: clean(next.category),
-      blue_2: people(person(next.white)),
-      white_2: people(person(next.blue)),
+      blue_2: people(next.white),
+      white_2: people(next.blue),
     }),
   };
 }
@@ -97,7 +97,9 @@ export class Timers {
     this.hall = hall;
     this.log = log;
     this.onResult = onResult;
-    this.server = net.createServer((s) => this.connected(s));
+    this.server = hallOnly(net.createServer((s) => {
+      if (!s.destroyed) this.connected(s);
+    }));
     this.server.maxConnections = MAX_CLIENTS;
   }
 
@@ -125,9 +127,7 @@ export class Timers {
 
   /** Says "here I am" on every network this computer is on; cables come and go. */
   private announce(): void {
-    const here = new Set(
-      Object.values(os.networkInterfaces()).flatMap((x) => (x ?? []).filter((a) => a.family === "IPv4" && !a.internal).map((a) => a.address)),
-    );
+    const here = new Set(myAddresses());
     for (const [address, socket] of this.sockets)
       if (!here.has(address)) {
         this.sockets.delete(address);

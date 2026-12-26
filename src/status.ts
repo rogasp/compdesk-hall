@@ -3,7 +3,9 @@
 import http from "node:http";
 import type { Cloud } from "./cloud.ts";
 import type { Hall, MatView } from "./hall.ts";
+import { door, type Door } from "./door.ts";
 import type { Timers } from "./timers.ts";
+import { hallOnly } from "./hallNet.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 const time = (ms: number) => new Date(ms).toTimeString().slice(0, 8);
@@ -76,14 +78,12 @@ ${pair ? '<form method="post" action="/pair"><label>Pairing code from CompDesk <
 ${look.length === 0 ? "" : `<h2>Look at this</h2><ul>${look.join("")}</ul>`}`;
 }
 
-export function statusServer(status: () => Status, onPair: (code: string) => Promise<void>): http.Server {
+export function statusServer(status: () => Status, onPair: (code: string) => Promise<void>, guard: Door = door(undefined)): http.Server {
   let message = "";
   const send = (res: http.ServerResponse, code: number, type: string, body: string, extra = {}) =>
     res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-frame-options": "DENY", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'", ...extra }).end(body);
-  return http.createServer((req, res) => {
-    // A web page elsewhere must not reach this one through a name that points here.
-    const host = (req.headers.host ?? "").replace(/:\d+$/, "");
-    if (host !== "localhost" && host !== "127.0.0.1") return void send(res, 403, "text/plain", "only on this computer");
+  return hallOnly(http.createServer((req, res) => {
+    if (!guard.opens(req, res)) return;
     if (req.method === "GET" && req.url === "/status.json") return void send(res, 200, "application/json", JSON.stringify(status()));
     if (req.method === "GET" && req.url === "/") return void send(res, 200, "text/html; charset=utf-8", page(status(), message));
     if (req.method === "POST" && req.url === "/pair") {
@@ -101,5 +101,5 @@ export function statusServer(status: () => Status, onPair: (code: string) => Pro
       return;
     }
     send(res, 404, "text/plain", "not found");
-  });
+  }));
 }

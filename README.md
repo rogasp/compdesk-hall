@@ -8,6 +8,12 @@ mat's matches from CompDesk and gives the results back.
 **Status: first part, for local trials only (CompDesk slice S2.30).** Not tried on
 Windows or in a real hall.
 
+It has a second, separate mode: **listening** (`npm run follow`, CompDesk slices S2.37
+and S2.41). There JudoShiai runs the competition as always, and this program only
+shows the score of each mat as a strip for the stream. It works without internet
+and without CompDesk. See `docs/follow.md`, also for what it exposes on the hall's
+network. The rest of this page is about the first mode.
+
 It is not made by, or connected to, the JudoShiai project. It ships and changes
 none of their programs.
 
@@ -23,7 +29,19 @@ none of their programs.
   has gone.
 - Says which programs it cannot work with, by name, by the message format they
   speak.
-- Shows it all on a simple page that only this computer can open.
+- Shows it all on a simple page that only this computer can open. On a computer
+  without a screen, set `HALL_CODE` (at least 8 characters): then others on the
+  network can open it too, with that code.
+- `HALL_NET` (such as `192.168.1.0/24`) keeps it to the organiser's own network when
+  the computer is on another one as well.
+
+## With Docker
+
+`docker build -t compdesk-hall .` makes an image for ordinary computers and 64-bit
+ARM, such as a Raspberry Pi 4 or 5. It needs `--network host`, `HALL_CODE` and a
+volume at `/data`. CompDesk's `open/box` starts it together with the boards. Tried on
+emulated ARM with JudoShiai and JudoTimer 4.4.2, not on a real Raspberry Pi. With
+`restart: unless-stopped` it also comes back after it has ended itself.
 
 ## Which JudoShiai
 
@@ -82,7 +100,22 @@ program killed and started again. It needs Docker, `../compdesk` and an image wi
 the real programs (`IMAGE`, `judoshiai-442` unless given). All ok on 2026-12-26 with
 4.4.2 and with 4.5.
 
+The listening mode, with the real JudoShiai and two real JudoTimers in containers
+and made-up names:
+
+```bash
+node e2e/follow.mjs demo      # look at it: the matches play by themselves until Ctrl-C
+node e2e/follow.mjs compare   # the same competition with and without this program
+node e2e/faults.mjs           # causes the faults of docs/faults.md
+PLAYWRIGHT=<folder with playwright>/ node e2e/strip.mjs   # delay and pictures
+node e2e/more.mjs big         # or format7, or hang
+```
+
+`faults`, `strip` and `hang` need the image `hall-follow-tools`, which is
+`judoshiai-442` with `iptables`: `docker build -t hall-follow-tools - < e2e/Dockerfile.tools`.
+
 ## Licence
 
 GPL-3.0-or-later (`LICENSE`). `vendor/compdesk` holds unchanged source of
-CompDesk's open packages under MPL-2.0; see the README there.
+CompDesk's open packages under MPL-2.0; see the README
+there. `vendor/fonts` holds Barlow Condensed and Inter under the SIL Open Font Licence.

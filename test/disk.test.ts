@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { Hall } from "../src/hall.ts";
 import { Store } from "../src/store.ts";
 import { decode, encode, otherFormat, reader, TYPE, unpackScore, type Message } from "../src/wire.ts";
-import { scoreOf, slotOf, wireNumber } from "../src/timers.ts";
+import { nextMatch, scoreOf, slotOf, wireNumber } from "../src/timers.ts";
 import { BLUE, ME, other, ready, score, stored, tree, WHITE } from "./help.ts";
 
 for (const format of [5, 7] as const) test(`format ${format}: a message survives being sent in single bytes, with 0xff inside and a long name`, () => {
@@ -43,6 +43,19 @@ test("their score becomes ours: their first row is our white, and hansoku-make i
   assert.deepEqual(unpackScore((1 << 16) | (2 << 12) | (3 << 8) | 1), { ippon: 1, wazaAri: 2, yuko: 3, shido: 1 });
   const s = scoreOf({ blue_score: 1 << 12, white_score: 2, white_hansoku: 1, legend: 0x103, minutes: 250, blue_vote: 1 });
   assert.deepEqual(s, score({ wazaAri: 1 }, { shido: 2, hansokuMake: true }, { goldenScore: true, seconds: 250, votes: { white: 1, blue: 0 } }));
+});
+
+test("the timer gets last and first name apart; one name, or an older package, goes whole in the last", () => {
+  const sent = (athlete: object) => {
+    const { hall } = ready();
+    const p = stored(1, "names");
+    p.package.athletes[0] = { id: "a11", club: "Testbyns Judo", ...athlete } as (typeof p.package.athletes)[number];
+    hall.setPackage(1, p);
+    return nextMatch(1, hall.serve(1))["blue_1"];
+  };
+  assert.equal(sent({ name: "Carla de la\tVega", firstName: "Carla de la", lastName: "Ve\tga" }), "Ve ga\tCarla de la\t\tTestbyns Judo");
+  assert.equal(sent({ name: "Suharto", firstName: "Suharto" }), "Suharto\t\t\tTestbyns Judo");
+  assert.equal(sent({ name: "Örjan Provnamn" }), "Örjan Provnamn\t\t\tTestbyns Judo");
 });
 
 test("our numbers stay within what the timer sends results for, and come back as they went", () => {

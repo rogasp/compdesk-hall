@@ -17,7 +17,7 @@ export class CloudError extends Error {
   }
 }
 
-async function call<T>(cloud: string, token: string | null, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+export async function call<T>(cloud: string, token: string | null, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const res = await fetch(new URL(`/api${path}`, cloud), {
     method,
     redirect: "error",
@@ -41,13 +41,17 @@ export function cloudAddress(text: string, allowHttp = false): string {
   return url.origin;
 }
 
+export async function claim(cloud: string, code: string, name: string): Promise<Pairing> {
+  const got = await call<{ token: string; deviceId: string; eventId: string }>(cloud, null, "POST", "/devices/pair", { code, name, allMats: true });
+  return { cloud, token: got.token, deviceId: got.deviceId, eventId: got.eventId };
+}
 export async function pair(store: Store, cloud: string, code: string, name: string): Promise<void> {
   const had = store.pairing;
-  const got = await call<{ token: string; deviceId: string; eventId: string }>(cloud, null, "POST", "/devices/pair", { code, name, allMats: true });
+  const got = await claim(cloud, code, name);
   // One folder, one competition: another event's matches must not mix with results waiting here.
   if (had !== null && had.eventId !== got.eventId)
     throw new Error("this folder belongs to another competition; start with a new --data folder");
-  store.pairing = { cloud, token: got.token, deviceId: got.deviceId, eventId: got.eventId };
+  store.pairing = got;
 }
 
 export class Cloud {

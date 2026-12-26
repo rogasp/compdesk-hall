@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * How the JudoShiai programs talk to their main program. Only the messages the timer needs.
+ * How the JudoShiai programs talk to their main program. Only the messages this program needs.
  * Written from the order and size of the fields. Two message formats: 5 is the one in every release
  * from 4.3.1 to 4.4.2 (the newest on 2026-12-26), 7 the one in their unreleased 4.5. Each program is
  * answered in the format it speaks.
@@ -16,7 +16,9 @@ const BEGIN = 0xfd;
 const END = 0xfc;
 const MAX_MESSAGE = 4096;
 
-export const TYPE = { NEXT_MATCH: 1, RESULT: 2, ACK: 3, HELLO: 7 } as const;
+export const TYPE = { NEXT_MATCH: 1, RESULT: 2, ACK: 3, HELLO: 7, LABEL: 13 } as const;
+/** Where a JudoTimer lets others follow its board: its own second displays do the same. */
+export const LIVE_PORT = 2312;
 /** The program type in a hello. */
 export const PROGRAM: Readonly<Record<number, string>> = { 1: "JudoShiai", 2: "JudoTimer", 3: "JudoInfo", 4: "JudoWeight" };
 export const TIMER = 2;
@@ -48,8 +50,25 @@ const FIELDS: Readonly<Record<Format, Fields>> = {
 };
 
 export type Values = Readonly<Record<string, number | string>>;
+
+/** A name as a timer has it. Long ones are cut there, often in the middle of the club. */
+export type Named = { last: string; first: string; country: string; club: string; cut: boolean };
+/** One change on a timer's board. "first" is the row on top, white on the screen. */
+export type Label =
+  | { is: "match"; category: string; first: Named; second: Named }
+  | { is: "names-up" | "names-down" | "winner-closed" }
+  /** The table is asked if the match is over. 0 = the timer names no winner. */
+  | { is: "winner"; side: 0 | 1 | 2 }
+  /** Ippon, waza-ari, yuko, shido. */
+  | { is: "points"; first: number[]; second: number[] }
+  | { is: "clock"; seconds: number | null; rest: boolean }
+  | { is: "running"; on: boolean; rest: boolean }
+  | { is: "hold"; seconds: number }
+  /** The side is known only when the timer says it, 0 until then. */
+  | { is: "holding"; on: boolean; side: 0 | 1 | 2 }
+  | { is: "other"; kind: number };
 export type Message =
-  | { readonly ok: true; readonly format: Format; readonly type: number; readonly sender: number; readonly values: Values }
+  | { readonly ok: true; readonly format: Format; readonly type: number; readonly sender: number; readonly values: Values; readonly label?: Label }
   /** `format` is set when the sender speaks a message format we do not know. */
   | { readonly ok: false; readonly format: number | null };
 
@@ -79,9 +98,51 @@ export function encode(format: Format, type: number, sender: number, values: Val
   head.writeUInt8(type, 1);
   head.writeUInt16BE(body.length + head.length, 2);
   head.writeInt32BE(sender, 4);
+  return frame(Buffer.concat([head, body]));
+}
+export function frame(raw: Buffer): Buffer {
   const out = [ESC, BEGIN];
-  for (const byte of Buffer.concat([head, body])) out.push(...(byte === ESC ? [ESC, FF] : [byte]));
+  for (const byte of raw) out.push(...(byte === ESC ? [ESC, FF] : [byte]));
   return Buffer.from([...out, ESC, END]);
+}
+
+/** The size of the part whose meaning depends on the kind, and of the names in it. */
+const LABEL: Readonly<Record<Format, { union: number; category: number; rows: readonly [number, number]; name: number }>> = {
+  5: { union: 208, category: 8, rows: [8, 56], name: 48 },
+  7: { union: 240, category: 16, rows: [32, 76], name: 44 },
+};
+/** After it: eleven numbers about how it looks, then the kind. */
+const LOOKS = 88;
+
+function label(format: Format, raw: Buffer): Label | null {
+  const { union, category, rows, name } = LABEL[format];
+  if (raw.length < 8 + union + LOOKS + 12) return null;
+  const at = (i: number) => raw.readInt32BE(8 + i * 4);
+  const text = (from: number, n: number) => raw.subarray(8 + from, 8 + from + n).toString().split("\0")[0] ?? "";
+  const named = (from: number): Named => {
+    // A cut can fall inside a letter.
+    const all = text(from, name).replace(/\uFFFD+$/, "");
+    const [last = "", first = "", country = "", club = ""] = all.split("\t");
+    return { last, first, country, club, cut: Buffer.byteLength(all) >= name - 4 };
+  };
+  const kind = raw.readInt32BE(8 + union + LOOKS);
+  switch (kind) {
+    case 131: return { is: "names-up" };
+    case 132: return { is: "names-down" };
+    case 133: {
+      const side = raw.readUInt8(8 + 192);
+      return { is: "winner", side: side === 1 || side === 2 ? side : 0 };
+    }
+    case 134: return { is: "winner-closed" };
+    case 136: return { is: "match", category: text(0, category), first: named(rows[0]), second: named(rows[1]) };
+    case 138: return { is: "points", first: [0, 1, 2, 3].map(at), second: [5, 6, 7, 8].map(at) };
+    case 139: return { is: "hold", seconds: at(0) * 10 + at(1) };
+    // Sixty minutes or more is how it shows an empty clock.
+    case 140: return { is: "clock", seconds: at(0) < 60 ? at(0) * 60 + at(1) * 10 + at(2) : null, rest: at(3) !== 0 };
+    case 141: return { is: "holding", on: at(2) !== 0, side: at(0) === 3 ? 1 : at(0) === 4 ? 2 : 0 };
+    case 142: return { is: "running", on: at(0) !== 0, rest: at(1) !== 0 };
+    default: return { is: "other", kind };
+  }
 }
 
 export function decode(raw: Buffer): Message {
@@ -89,6 +150,10 @@ export function decode(raw: Buffer): Message {
   const format = raw[0];
   if (!known(format)) return { ok: false, format: format ?? null };
   const type = raw[1] ?? 0;
+  if (type === TYPE.LABEL) {
+    const l = label(format, raw);
+    return l === null ? { ok: false, format: null } : { ok: true, format, type, sender: raw.readInt32BE(4), values: {}, label: l };
+  }
   const values: Record<string, number | string> = {};
   let at = 8;
   for (const [name, size] of FIELDS[format][type] ?? []) {

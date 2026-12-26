@@ -10,6 +10,8 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const here = path.dirname(import.meta.dirname);
 const compdesk = path.resolve(here, "../compdesk");
+/** The cloud under test, when it is in another folder. */
+const source = path.resolve(process.env.COMPDESK ?? compdesk);
 /** judoshiai-442 is the newest release (format 5), judoshiai-trial their unreleased 4.5 (format 7). */
 const IMAGE = process.env.IMAGE ?? "judoshiai-442";
 const out = path.join(here, "e2e/out", IMAGE);
@@ -57,7 +59,7 @@ async function startCloud() {
   for (const n of [N.lan, N.wan]) await d("network", "create", "-o", "com.docker.network.bridge.enable_ip_masquerade=false", n);
   await d("network", "connect", N.wan, "compdesk-postgres");
   await d("exec", "compdesk-postgres", "psql", "-U", "compdesk", "-c", `CREATE DATABASE ${DB}`);
-  await d("run", "-d", "--name", N.cloud, "--network", N.wan, "-p", "127.0.0.1:4391:4320", "-v", `${compdesk}:/app:ro`, "-w", "/app",
+  await d("run", "-d", "--name", N.cloud, "--network", N.wan, "-p", "127.0.0.1:4391:4320", "-v", `${source}:/app:ro`, "-w", "/app",
     "-e", "HOST=0.0.0.0", "-e", `DATABASE_URL=postgres://compdesk:compdesk_dev@compdesk-postgres:5432/${DB}`, "-e", "COMPDESK_SECRET=local-trial-secret-not-real-0123456789", "-e", "COMPDESK_DEV_MAIL=log",
     "node:slim", "node", "--import", "./closed/apps/cloud/src/resolveTs.ts", "closed/apps/cloud/src/main.ts");
   await until("cloud", async () => (await fetch("http://127.0.0.1:4391/health")).ok);

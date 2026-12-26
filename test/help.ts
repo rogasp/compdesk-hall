@@ -24,7 +24,7 @@ export function tree(mat: number, change: (m: MatMatch[]) => MatMatch[] = (m) =>
     version: 1,
     mat: { name: String(mat) },
     categories: [{ id: `C${String(mat)}`, name: "U18 −66 kg", rules: RULES }],
-    athletes: [1, 2, 3, 4].map((n) => ({ id: a(n), name: `Åsa Provnamn ${String(mat)}${String(n)}`, club: "Testbyns Judo" })),
+    athletes: [1, 2, 3, 4].map((n) => ({ id: a(n), name: `Åsa Provnamn ${String(mat)}${String(n)}`, firstName: "Åsa", lastName: `Provnamn ${String(mat)}${String(n)}`, club: "Testbyns Judo" })),
     matches: change([
       { id: id(1), number: 1, category: `C${String(mat)}`, white: { athlete: a(1) }, blue: { athlete: a(2) }, next: { winner: { match: id(3), side: "white" } } },
       { id: id(2), number: 2, category: `C${String(mat)}`, white: { athlete: a(3) }, blue: { athlete: a(4) }, next: { winner: { match: id(3), side: "blue" } } },

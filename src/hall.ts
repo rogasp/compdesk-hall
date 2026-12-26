@@ -10,7 +10,8 @@ import { resolvePackage, type PackageRef } from "@compdesk/rules";
 import { judgeReported, lookupJudoPackage, parseJudoRules, type JudoRules, type ReportedScore } from "@compdesk/sport-judo";
 import type { Answer, Me, Result, Slot, Store, StoredPackage, Verdict } from "./store.ts";
 
-export type Person = { name: string; club: string };
+/** `last` alone is a person with one name, or a package from before the names were kept in two fields. */
+export type Person = { name: string; first: string; last: string; club: string };
 export type Bout = { matchId: string; category: string; white: Person; blue: Person; rules: JudoRules };
 /** What a timer is given: the match, our number for it, and the one after. */
 export type Serving = { slot: number; bout: Bout; next: MatView["next"] };
@@ -134,7 +135,9 @@ export class Hall {
     const idOf = (i: QueueItem, side: "white" | "blue") => ("athlete" in i[side] ? i[side].athlete : "");
     const person = (i: QueueItem, side: "white" | "blue"): Person => {
       const a = athletes.get(idOf(i, side));
-      return { name: a?.name ?? "", club: a?.club ?? "" };
+      const name = a?.name ?? "";
+      const both = a?.firstName !== undefined && a.lastName !== undefined;
+      return { name, first: both ? a.firstName ?? "" : "", last: both ? a.lastName ?? "" : name, club: a?.club ?? "" };
     };
     const category = (i: QueueItem) => pkg.categories.find((c) => c.id === i.match.category);
     const held = this.slots.get(this.current.get(mat) ?? 0);
