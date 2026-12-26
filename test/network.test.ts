@@ -38,7 +38,7 @@ test("a timer gets its mat's match with names, times and holds, gives the result
   await until(() => t.got.length === 1);
   assert.deepEqual(
     ["tatami", "category", "match", "match_time", "pin_ippon", "pin_wazaari", "pin_yuko", "cat_1", "blue_1", "white_1", "blue_2"].map((k) => t.last?.[k]),
-    [2, 10_000, 1, 240, 20, 10, 5, "U18 −66 kg", "Åsa Provnamn 21\t\t\tTestbyns Judo", "Åsa Provnamn 22\t\t\tTestbyns Judo", "Åsa Provnamn 23\t\t\tTestbyns Judo"],
+    [2, 10_000, 1, 240, 20, 10, 5, "U18 −66 kg", "Provnamn 21\tÅsa\t\tTestbyns Judo", "Provnamn 22\tÅsa\t\tTestbyns Judo", "Provnamn 23\tÅsa\t\tTestbyns Judo"],
   );
   t.result(2, 0, IPPON);
   await until(() => t.acks === 1 && t.got.length === 2);
@@ -52,7 +52,7 @@ test("each timer is answered in the format it speaks, both at the same time", as
   const { timer } = await hallOnNet(hall);
   const [released, coming] = [timer(1, undefined, 5), timer(2, undefined, 7)];
   await until(() => released.got.length === 1 && coming.got.length === 1);
-  assert.equal(released.last?.["blue_1"], "Åsa Provnamn 11\t\t\tTestbyns Judo");
+  assert.equal(released.last?.["blue_1"], "Provnamn 11\tÅsa\t\tTestbyns Judo");
   assert.equal(coming.last?.["abrv_1"], "U18 −66 kg");
   released.result(1, IPPON, 0);
   coming.result(2, IPPON, 0);

@@ -41,7 +41,18 @@ export type MatPackage = {
   mat: { name: string };
   categories: { id: string; name: string; rules: PackageRef }[];
   /** `country` is an ISO 3166-1 alpha-2 code in capitals, for the flag (optional). */
-  athletes: { id: string; name: string; club?: string; country?: string }[];
+  /**
+   * `name` is the whole name. `firstName` and `lastName` are the same in two fields (S2.46); an older
+   * package has only `name`, and a person with one name has no `lastName`.
+   */
+  athletes: {
+    id: string;
+    name: string;
+    firstName?: string;
+    lastName?: string;
+    club?: string;
+    country?: string;
+  }[];
   /** In queue order. */
   matches: MatMatch[];
 };

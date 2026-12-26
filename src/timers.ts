@@ -36,9 +36,9 @@ export type Client = {
   heard: number;
 };
 
-const people = (p: Person) => [p.name, "", "", p.club].join("\t").replace(/[\r\n]/g, " ");
 const clean = (s: string) => s.replace(/[\t\r\n]/g, " ");
-const person = (p: Person): Person => ({ name: clean(p.name), club: clean(p.club) });
+/** The timer reads last name, first name, country and club. */
+const people = (p: Person) => [p.last, p.first, "", p.club].map(clean).join("\t");
 
 /** Our white, the athlete called first, is the timer's first row; its fields for that row say "blue". */
 export function nextMatch(mat: number, serving: Serving | null): Values {
@@ -57,13 +57,13 @@ export function nextMatch(mat: number, serving: Serving | null): Values {
     pin_yuko: r.osaekomi.yukoSeconds ?? 0,
     cat_1: clean(bout.category),
     abrv_1: clean(bout.category),
-    blue_1: people(person(bout.white)),
-    white_1: people(person(bout.blue)),
+    blue_1: people(bout.white),
+    white_1: people(bout.blue),
     ...(next === null ? {} : {
       cat_2: clean(next.category),
       abrv_2: clean(next.category),
-      blue_2: people(person(next.white)),
-      white_2: people(person(next.blue)),
+      blue_2: people(next.white),
+      white_2: people(next.blue),
     }),
   };
 }
