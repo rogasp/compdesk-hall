@@ -116,7 +116,7 @@ unless something else is said:
 | Tried                                                                           | Outcome                                             |
 | ------------------------------------------------------------------------------- | --------------------------------------------------- |
 | 21 matches on two mats, one result corrected, this program killed and restarted  | JudoShiai's matches the same as without this program |
-| A key pressed on the timer until the strip shows it                               | 10 ms as a rule, 14 ms at most (one computer)        |
+| A key pressed on the timer until the strip shows it                               | 10 ms as a rule, 15 ms at most (one computer)        |
 | The timer freezes, or its cable is pulled, while the clock runs                   | No score after about 3 s                            |
 | This program freezes                                                             | No score after 2.4 to 2.9 s                         |
 | Two computers change mats with each other                                         | Followed on the right mat; no score meanwhile       |
