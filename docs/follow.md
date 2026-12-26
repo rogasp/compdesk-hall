@@ -13,7 +13,7 @@ mode (`npm start`) works as before and shares none of its data folder.
 
 | Option                 | Meaning                                                                          |
 | ---------------------- | -------------------------------------------------------------------------------- |
-| `--children <how>`     | Athletes under 15 on the stream and to CompDesk: `first` name only (the default), `full` or `none` |
+| `--children <how>`     | Athletes under 13 on the stream and to CompDesk: `first` name only (the default), `full` or `none` |
 | `--data <folder>`      | Settings, log and error reports (`data-follow`)                                   |
 | `--status-port <port>` | The status page (4380), only on this computer                                     |
 | `--strip-port <port>`  | The stream pages (4382), open to the hall                                         |
@@ -31,7 +31,7 @@ computer is another computer. There is no login. Accepted by Roger, 2026-12-26. 
 
 - the names of the two athletes, their clubs, the category, the score, the clock
   and the winner. The same as anyone in the hall sees on the timer's display,
-  except that athletes under 15, and those whose age is not known, have their
+  except that athletes under 13, and those whose age is not known, have their
   first name only;
 - nothing else: no lists, no birth years, no log, no settings, no status page.
 
@@ -49,9 +49,10 @@ code on the status page, and only while the competition in CompDesk is set to fo
 
 - each category with its mat, format, athletes and matches (who, winner, points, score), and the
   next matches of each mat;
-- of each athlete: first and last name, club and country. Athletes under 15, and those whose age
+- of each athlete: first and last name, club and country. Athletes under 13, and those whose age
   is not known, have the first name only, or as `--children` says. **The name is shortened
-  here, before it is sent.** Never a year of birth, only that the athlete counts as a child;
+  here, before it is sent.** Never a year of birth, only that the athlete counts as a child.
+  JudoShiai has only the year, so one who turns 13 this year counts as a child until next year;
 - this program's version and its fault codes, every 15 seconds.
 
 Nothing is sent twice without need, and nothing waits in a queue: each call lists every category

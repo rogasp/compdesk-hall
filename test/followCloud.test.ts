@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { test, type TestContext } from "node:test";
 import type { AddressInfo } from "node:net";
-import { emptyState } from "../src/follow.ts";
+import { emptyState, isChild } from "../src/follow.ts";
 import { reading } from "../src/followCloud.ts";
 import { followStatusServer } from "../src/followStatus.ts";
 import { Listening } from "../src/listening.ts";
@@ -168,4 +168,8 @@ test("names: an unknown age is a child's, and broken text is mended", () => {
   assert.equal(read("first").name, "A\ufffd");
   assert.equal(read("first").athletes[0]?.club.length, 200);
   assert.deepEqual((["first", "full", "none"] as const).map((c) => { const a = read(c).athletes[0]; return [a?.first, a?.last, a?.child]; }), [["Bo", "", true], ["Bo", "Provnamn", true], ["", "", true]]);
+});
+
+test("under 13 by the year of birth: a child through the year they turn 13", () => {
+  assert.deepEqual([2013, 2014, 2015, 0].map((born) => isChild(born, 2027)), [false, true, true, true]);
 });

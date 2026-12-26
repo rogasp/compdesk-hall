@@ -70,7 +70,11 @@ export type Snapshot = State;
 
 /** How children are named, everywhere outside this program (ADR-0031 section 7). */
 export type Children = "first" | "full" | "none";
-export const CHILD_BEFORE = 15;
+/**
+ * A child is under 13 (Roger 2026-12-26). JudoShiai knows only the year of birth, so one who turns 13
+ * this year may still be 12 and counts as a child the whole year.
+ */
+export const CHILD_BEFORE = 14;
 /** An age we do not know is taken for a child's: a name can be shown later, not taken back. */
 export const isChild = (born: number, year: number) => born < 1900 || year - born < CHILD_BEFORE;
 export const shownName = (p: { first: string; last: string }, child: boolean, children: Children) =>

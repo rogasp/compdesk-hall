@@ -66,7 +66,7 @@ ${message === "" ? "" : `<p><b>${esc(message)}</b></p>`}
 <div id="now">${now(s, address)}</div>
 ${s.cloud === null || (s.cloud.state !== "not-paired" && s.cloud.state !== "ended") ? "" : `<h2>Follow live</h2>
 <form method="post" action="/pair"><label>Pairing code from CompDesk <input name="code" autocomplete="off" required maxlength="20"></label> <button>Pair</button></form>
-<small>Then the matches and results are sent to CompDesk. Under 15, ${CHILDREN[s.children]}. Without a code nothing is sent.</small>`}
+<small>Then the matches and results are sent to CompDesk. Under 13, ${CHILDREN[s.children]}. Without a code nothing is sent.</small>`}
 <h2>Something wrong?</h2>
 <form method="post" action="/check"><button>Check the hall</button></form><form method="post" action="/report"><button>Save an error report</button></form>
 <small>The report has made-up names. It is saved on this computer; nothing is sent.</small>
