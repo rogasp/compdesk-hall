@@ -71,6 +71,10 @@ export type Snapshot = State;
 /** How children are named, everywhere outside this program (ADR-0031 section 7). */
 export type Children = "first" | "full" | "none";
 export const CHILD_BEFORE = 15;
+/** An age we do not know is taken for a child's: a name can be shown later, not taken back. */
+export const isChild = (born: number, year: number) => born < 1900 || year - born < CHILD_BEFORE;
+export const shownName = (p: { first: string; last: string }, child: boolean, children: Children) =>
+  !child || children === "full" ? { first: p.first.trim(), last: p.last.trim() } : { first: children === "first" ? p.first.trim() : "", last: "" };
 
 type Method = "ippon" | "hansoku-make" | "score" | "golden-score" | "hantei";
 export type Side = { name: string | null; club: string };
@@ -300,10 +304,9 @@ export class Follow {
   private side(p: Named, t: number): Side {
     const known = Object.values(this.state.athletes).filter((a) => sameName(p, a));
     const year = this.state.info.year ?? new Date(t).getFullYear();
-    // An age we do not know is taken for a child's: a name can be shown later, not taken back.
-    const child = known.length === 0 || known.some((a) => a.born < 1900 || year - a.born < CHILD_BEFORE);
-    const full = known[0] ?? p;
-    const name = !child || this.children === "full" ? `${full.first} ${full.last}`.trim() : this.children === "first" ? full.first.trim() : "";
+    const child = known.length === 0 || known.some((a) => isChild(a.born, year));
+    const shown = shownName(known[0] ?? p, child, this.children);
+    const name = `${shown.first} ${shown.last}`.trim();
     return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club) };
   }
 

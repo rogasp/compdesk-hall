@@ -110,8 +110,9 @@ function readQueue(answer: unknown): Queued[] {
 class Table<T> {
   private had = new Map<string, string>();
   private readonly key: (x: T) => string;
-  constructor(key: (x: T) => string) {
+  constructor(key: (x: T) => string, known: readonly string[]) {
     this.key = key;
+    for (const k of known) this.had.set(k, "");
   }
   news(rows: readonly T[]): Changes<T> | null {
     const now = new Map(rows.map((x) => [this.key(x), JSON.stringify(x)]));
@@ -137,9 +138,9 @@ export class Program {
   password: string;
   private readonly onNews: (x: News) => void;
   private readonly port: number;
-  private readonly classes = new Table<Klass>((x) => String(x.index));
-  private readonly athletes = new Table<Athlete>((x) => String(x.index));
-  private readonly matches = new Table<Match>(matchKey);
+  private readonly classes: Table<Klass>;
+  private readonly athletes: Table<Athlete>;
+  private readonly matches: Table<Match>;
   private readonly said = new Map<string, string>();
   private mats: number[] = [];
   private rest = 0;
@@ -149,12 +150,18 @@ export class Program {
   slowest = 0;
   /** When it last answered. */
   heard = 0;
+  /** Everything has been asked for once more, so what we have belongs together. */
+  onWhole: () => void = () => {};
 
-  constructor(address: string, password: string, onNews: (x: News) => void, port = QUESTION_PORT) {
+  /** `known` = the keys we already have, from the same competition on another computer. */
+  constructor(address: string, password: string, onNews: (x: News) => void, port = QUESTION_PORT, known: { classes: string[]; athletes: string[]; matches: string[] } = { classes: [], athletes: [], matches: [] }) {
     this.address = address;
     this.password = password;
     this.onNews = onNews;
     this.port = port;
+    this.classes = new Table<Klass>((x) => String(x.index), known.classes);
+    this.athletes = new Table<Athlete>((x) => String(x.index), known.athletes);
+    this.matches = new Table<Match>(matchKey, known.matches);
     void this.round();
   }
   close(): void {
@@ -205,6 +212,7 @@ export class Program {
       this.tell(m && { k: "matches", ...m });
       for (const mat of this.mats) this.tell({ k: "queue", mat, queue: readQueue(await this.question({ op: "matches", tatami: mat })) });
       this.tell({ k: "program", link: "ok" });
+      if (!this.closed) this.onWhole();
     } catch (e) {
       const r = e instanceof Refused ? e : new Refused("JS-5", "UNEXPECTED");
       this.tell({ k: "program", link: r.code, ...(r.error === null ? {} : { error: r.error }) });

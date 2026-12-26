@@ -6,14 +6,18 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { hostname } from "node:os";
+import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
+import { FollowCloud, reading } from "./followCloud.ts";
 import { emptyState, Follow, type Children, type Input, type Match } from "./follow.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
 import { matchKey, Program, Refused } from "./program.ts";
 import { Recorder, type Report } from "./report.ts";
+import { readFile, replaceFile, type Pairing } from "./store.ts";
 
 const TICK_MS = 500;
 export type Settings = { judoshiai: string; password: string; timers: Record<string, string> };
@@ -23,8 +27,10 @@ export type Options = {
   children: Children;
   version: string;
   password?: string | undefined;
-  /** Our cloud, for the check. Empty = this hall does not use it. */
+  /** Our cloud. Empty = this hall does not use it. */
   cloud: string;
+  /** Only for a closed test: the cloud without https. */
+  allowHttp?: boolean;
   /** Computers that always answer when there is internet. Nothing is sent to them. */
   internet: string[];
   /** For tests. */
@@ -32,6 +38,8 @@ export type Options = {
   find?: boolean;
 };
 const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+const PAIRING = "follow-pairing.json";
 
 export class Listening {
   readonly core: Follow;
@@ -44,6 +52,11 @@ export class Listening {
   private readonly recorder = new Recorder();
   private readonly finder: Finder;
   private readonly options: Options;
+  /** Null = this hall does not use our cloud. */
+  readonly cloud: FollowCloud | null;
+  private readonly cloudAt: string;
+  private pairing: Pairing | null = null;
+  private news = true;
   private found: Found[] = [];
   private readonly timer: NodeJS.Timeout;
   private ticks = 0;
@@ -55,6 +68,29 @@ export class Listening {
     this.settings = this.load();
     this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
+    this.cloudAt = options.cloud === "" ? "" : cloudAddress(options.cloud, options.allowHttp);
+    if (this.cloudAt !== "") {
+      try {
+        const had = readFile<Pairing>(options.data, PAIRING);
+        // The token of one cloud is never sent to another.
+        if (had?.cloud === this.cloudAt) this.pairing = had;
+      } catch {
+        // Not whole: a new code is needed.
+      }
+    }
+    this.cloud = this.cloudAt === "" ? null : new FollowCloud(
+      () => this.pairing,
+      () => {
+        const at = this.core.state.program.address;
+        const program = this.found.find((f) => f.program === "JudoShiai" && f.address === at)?.version;
+        return { program: `JudoShiai ${program ?? ""}`.trim(), version: options.version, faults: this.core.faults };
+      },
+      (state) => {
+        this.here("CLOUD-2", state === "ended");
+        this.here("CLOUD-3", state === "not-following");
+        this.log.write(`cloud-${state}`);
+      },
+    );
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -69,12 +105,14 @@ export class Listening {
       // One line in the log may fit on a disk that is full, so only this test takes the fault away.
       if (++this.ticks % (this.core.state.here.includes("DISK-1") ? 10 : 120) === 0) this.here("DISK-1", !this.diskWorks());
       this.connect();
+      this.here("CLOUD-4", (this.cloud?.refused.size ?? 0) > 0);
       this.take({ t: Date.now(), k: "tick" });
     }, TICK_MS);
   }
   close(): void {
     clearInterval(this.timer);
     this.finder.close();
+    this.cloud?.close();
     this.program?.close();
     for (const l of this.links.values()) l.close();
     this.log.write("stop");
@@ -89,6 +127,7 @@ export class Listening {
     this.waiting.push(x);
     if (this.waiting.length > 1) return;
     for (let next = this.waiting[0]; next !== undefined; next = this.waiting[0]) {
+      if (next.k === "info" || next.k === "classes" || next.k === "athletes" || next.k === "matches" || next.k === "queue") this.news = true;
       if (next.k === "matches") this.logResults(next.changed);
       this.recorder.before(next, this.core.state);
       const out = this.core.take(next);
@@ -127,7 +166,11 @@ export class Listening {
       this.program?.close();
       this.program = null;
       this.take({ t, k: "address", mat: 0, address: main });
-      if (main !== null) this.program = new Program(main, this.settings.password, (x) => this.take({ t: Date.now(), ...x }), this.options.ports?.questions);
+      if (main !== null) {
+        const keys = { classes: Object.keys(s.classes), athletes: Object.keys(s.athletes), matches: Object.keys(s.matches) };
+        this.program = new Program(main, this.settings.password, (x) => this.take({ t: Date.now(), ...x }), this.options.ports?.questions, keys);
+        this.program.onWhole = () => this.whole();
+      }
     }
     const mats = new Set([...this.links.keys(), ...Object.keys(this.settings.timers).map(Number), ...this.found.filter((f) => f.program === "JudoTimer" && f.mat > 0).map((f) => f.mat)]);
     for (const mat of mats) {
@@ -141,6 +184,29 @@ export class Listening {
       this.links.set(mat, new TimerLink(address,
         (n) => this.take({ t: Date.now(), k: "timer", mat, ...n }),
         (label) => this.take({ t: Date.now(), k: "label", mat, label }), this.options.ports?.live));
+    }
+  }
+
+  /** The cloud gets only what belongs together, never the middle of a round of questions. */
+  private whole(): void {
+    if (this.cloud === null || !this.news) return;
+    this.news = false;
+    const s = this.core.state;
+    this.cloud.read(reading(s, this.options.children, s.info.year ?? new Date().getFullYear()));
+  }
+  /** Null = paired; otherwise what to tell the person. */
+  async pair(code: string): Promise<string | null> {
+    if (this.cloud === null) return "This program was started without CompDesk.";
+    try {
+      const got = await claim(this.cloudAt, code, `Hall program (${hostname()})`.slice(0, 80));
+      this.pairing = got;
+      this.cloud.paired();
+      replaceFile(this.options.data, PAIRING, got);
+      return null;
+    } catch (e) {
+      if (e instanceof CloudError) return e.status >= 500 ? "CompDesk could not answer. Try again in a minute." : e.status === 429 ? "Too many tries. Wait a few minutes." : "The code was wrong or too old. Make a new one in CompDesk.";
+      if (this.pairing !== null && this.cloud.state === "starting") return "Paired, but the pairing could not be saved on this computer.";
+      return "CompDesk could not be reached. See that this computer has internet.";
     }
   }
 

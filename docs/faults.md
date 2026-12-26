@@ -24,4 +24,7 @@ The status page, the check of the hall and the log use these codes. Made from `s
 | STRIP-1 | The stream pages could not start: another program on this computer uses their port. | Close the other program, or start this one with another --strip-port. |
 | DISK-1 | This computer cannot save files for the program. | Free some space on the disk, and see that the program may write in its data folder. |
 | NET-2 | There is no internet here. | The stream strip works without it. |
+| CLOUD-2 | The pairing with CompDesk has ended. | Make a new pairing code for the competition in CompDesk and type it on this page. The stream strip works without it. |
+| CLOUD-3 | The competition in CompDesk is not set to follow JudoShiai. | Turn it on in CompDesk. We go on by ourselves within a minute. The stream strip works without it. |
+| CLOUD-4 | CompDesk could not read one of the categories. The others are sent as usual. | Save an error report and send it to us. |
 | CLOUD-1 | The internet works, but CompDesk does not answer. | Try again in a few minutes. The stream strip works without it. |

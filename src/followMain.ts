@@ -15,13 +15,14 @@ const { values: o } = parseArgs({
     children: { type: "string", default: "first" },
     "status-port": { type: "string", default: "4380" },
     "strip-port": { type: "string", default: "4382" },
-    /** Only for the check of the hall. Nothing is sent to it yet. */
+    /** Without it nothing leaves the hall. With it, nothing is sent before the hall is paired. */
     cloud: { type: "string", default: "" },
+    "allow-http": { type: "boolean", default: false },
   },
 });
 if (o.children !== "first" && o.children !== "full" && o.children !== "none") throw new Error("--children is first, full or none");
 const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-const hall = new Listening({ data: o.data, children: o.children, version, password: process.env["JUDOSHIAI_PASSWORD"], cloud: o.cloud, internet: ["1.1.1.1:443", "8.8.8.8:443"] });
+const hall = new Listening({ data: o.data, children: o.children, version, password: process.env["JUDOSHIAI_PASSWORD"], cloud: o.cloud, allowHttp: o["allow-http"], internet: ["1.1.1.1:443", "8.8.8.8:443"] });
 
 const strip = new Strip((mat) => hall.core.view(mat, Date.now()));
 hall.onChange = () => strip.update();

@@ -11,7 +11,7 @@ import type { Code } from "./faults.ts";
 export const KEEP_DAYS = 14;
 const DAY_BYTES = 5 * 1024 * 1024;
 
-export type Event = "start" | "stop" | "found" | "gone" | "connected" | "draw" | "result" | "corrected" | "check" | "report" | "log-full" | "stuck" | "stream";
+export type Event = "start" | "stop" | "found" | "gone" | "connected" | "draw" | "result" | "corrected" | "check" | "report" | "cloud-not-paired" | "cloud-starting" | "cloud-online" | "cloud-offline" | "cloud-ended" | "cloud-not-following" | "log-full" | "stuck" | "stream";
 const FORMS = {
   address: /^\d{1,3}(\.\d{1,3}){3}$/,
   version: /^[\d.]{1,12}$/,

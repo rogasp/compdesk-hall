@@ -8,6 +8,15 @@ import { hallOnly } from "./hallNet.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 8);
+const CHILDREN = { first: "only the first name is sent", full: "the full name is sent, as chosen for this hall", none: "no name is sent" } as const;
+const CLOUD = {
+  "not-paired": "Not paired. Nothing is sent",
+  starting: "Connecting",
+  online: "Connected",
+  offline: "No connection. Everything here works, and the newest is sent when it is back",
+  ended: "The pairing has ended",
+  "not-following": "Connected, but nothing is taken",
+} as const;
 
 export type StripInfo = { port: number; ok: boolean; addresses: string[]; watching: Map<number, number> };
 
@@ -16,6 +25,7 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
   const s = core.state;
   return {
     program: { link: s.program.link, address: s.program.address, heard: hall.program?.heard ?? s.program.heard, version: s.found.find((f) => f.address === s.program.address && f.program === "JudoShiai")?.version ?? null, slowest: Math.round(hall.program?.slowest ?? 0) },
+    children: core.children,
     classes: Object.keys(s.classes).length,
     athletes: Object.keys(s.athletes).length,
     matches: Object.keys(s.matches).length,
@@ -29,6 +39,7 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
       };
     }),
     faults: [...core.faults, ...(strip.ok ? [] : [{ code: "STRIP-1" as const, mat: 0, since: s.started }])].map((f) => ({ ...f, cause: FAULTS[f.code][0], remedy: FAULTS[f.code][1] })),
+    cloud: hall.cloud === null ? null : { state: hall.cloud.state, sent: hall.cloud.sent },
     strip: { port: strip.port, addresses: strip.addresses },
     settings: { judoshiai: hall.settings.judoshiai, hasPassword: hall.settings.password !== "", timers: hall.settings.timers },
   };
@@ -53,6 +64,9 @@ input,button{font:inherit;padding:.4rem .7rem}form{display:inline-block;margin:.
 <p>This program only listens. JudoShiai runs the competition, and nothing is changed in it.</p>
 ${message === "" ? "" : `<p><b>${esc(message)}</b></p>`}
 <div id="now">${now(s, address)}</div>
+${s.cloud === null || (s.cloud.state !== "not-paired" && s.cloud.state !== "ended") ? "" : `<h2>Follow live</h2>
+<form method="post" action="/pair"><label>Pairing code from CompDesk <input name="code" autocomplete="off" required maxlength="20"></label> <button>Pair</button></form>
+<small>Then the matches and results are sent to CompDesk. Under 15, ${CHILDREN[s.children]}. Without a code nothing is sent.</small>`}
 <h2>Something wrong?</h2>
 <form method="post" action="/check"><button>Check the hall</button></form><form method="post" action="/report"><button>Save an error report</button></form>
 <small>The report has made-up names. It is saved on this computer; nothing is sent.</small>
@@ -75,7 +89,8 @@ function now(s: FollowStatus, address: string): string {
     ? '<p class="box fine">Everything works.</p>'
     : `<ul class="box">${s.faults.map((f) => `<li>${fault(f.code, f.mat)} <small>since ${clock(f.since)}</small>`).join("")}</ul>`}
 <p><b>JudoShiai:</b> ${main}. ${String(s.classes)} categories, ${String(s.athletes)} athletes, ${String(s.done)} of ${String(s.matches)} matches done.</p>
-<table><tr><th>Mat<th>JudoTimer<th>Match<th>Stream</tr>${s.mats.map((m) => {
+${s.cloud === null ? "" : `<p><b>CompDesk:</b> <span class="${s.cloud.state === "online" ? "good" : "bad"}">${CLOUD[s.cloud.state]}</span>${s.cloud.sent === 0 ? "" : `, all sent ${clock(s.cloud.sent)}`}.</p>
+`}<table><tr><th>Mat<th>JudoTimer<th>Match<th>Stream</tr>${s.mats.map((m) => {
     const bad = s.faults.some((f) => f.mat === m.mat);
     return `<tr><td>${String(m.mat)}<td><span class="${bad || m.link !== "up" ? "bad" : "good"}">${m.link === "up" ? (bad ? "Connected, but see above" : "Connected") : "Not connected"}</span>${m.address === null ? "" : `<br>${esc(m.address)}${m.version === null ? "" : `, version ${esc(m.version)}`}`}${m.heard === 0 ? "" : `<br><small>last news ${clock(m.heard)}</small>`}<td>${m.match === null ? "–" : `${esc(m.match.category)}, match ${String(m.match.number)}`}<td>${PHASE[m.view.phase]}<br><code>http://${esc(address)}:${String(s.strip.port)}/mat/${String(m.mat)}</code><br><small>${m.watching === 0 ? "No stream program shows it" : `Shown in ${String(m.watching)} place${m.watching === 1 ? "" : "s"}`}</small></tr>`;
   }).join("")}</table>
@@ -98,6 +113,9 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       } catch {
         message = FAULTS["DISK-1"][0];
       }
+    },
+    "/pair": async (f) => {
+      message = (await hall.pair((f.get("code") ?? "").trim())) ?? "Paired.";
     },
     "/settings": (f) => {
       const typed = f.get("password") ?? "";
