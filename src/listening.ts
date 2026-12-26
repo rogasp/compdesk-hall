@@ -23,7 +23,7 @@ import { readFile, replaceFile, type Pairing } from "./store.ts";
 
 const TICK_MS = 500;
 export type Settings = { judoshiai: string; password: string; timers: Record<string, string> };
-export type Step = { what: string; state: "ok" | "fault" | "not-tested" | "not-used"; code?: Code; mat?: number };
+export type Step = { id: "net" | "program" | "timers" | "mat" | "disk" | "internet" | "cloud"; what: string; state: "ok" | "fault" | "not-tested" | "not-used"; code?: Code; mat?: number };
 export type Options = {
   data: string;
   children: Children;
@@ -261,8 +261,9 @@ export class Listening {
     }
   }
   /** Null = paired; otherwise what to tell the person. */
+  /** Null = done, else a code the page has words for. */
   async pair(code: string): Promise<string | null> {
-    if (this.cloud === null) return "This program was started without CompDesk.";
+    if (this.cloud === null) return "no-cloud";
     try {
       const got = await claim(this.cloudAt, code, `Hall program (${hostname()})`.slice(0, 80));
       if (this.pairing?.eventId !== got.eventId) {
@@ -275,9 +276,9 @@ export class Listening {
       replaceFile(this.options.data, PAIRING, got);
       return null;
     } catch (e) {
-      if (e instanceof CloudError) return e.status >= 500 ? "CompDesk could not answer. Try again in a minute." : e.status === 429 ? "Too many tries. Wait a few minutes." : "The code was wrong or too old. Make a new one in CompDesk.";
-      if (this.pairing !== null && this.cloud.state === "starting") return "Paired, but the pairing could not be saved on this computer.";
-      return "CompDesk could not be reached. See that this computer has internet.";
+      if (e instanceof CloudError) return e.status >= 500 ? "cloud" : e.status === 429 ? "too-many" : "pair-code";
+      if (this.pairing !== null && this.cloud.state === "starting") return "disk";
+      return "no-contact";
     }
   }
 
@@ -294,12 +295,13 @@ export class Listening {
     return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {} };
   }
   /** Null = saved; otherwise what to tell the person. */
+  /** Null = saved, else a code the page has words for. */
   change(judoshiai: string, password: string | null, timers: string): string | null {
-    if (judoshiai !== "" && !ADDRESS.test(judoshiai)) return "JudoShiai's address must look like 192.168.1.20";
+    if (judoshiai !== "" && !ADDRESS.test(judoshiai)) return "bad-address";
     const byMat: Record<string, string> = {};
     for (const one of timers.split(",").map((x) => x.trim()).filter((x) => x !== "")) {
       const [mat = "", address = ""] = one.split("=").map((x) => x.trim());
-      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address)) return "The timers must be written like 1=192.168.1.31, 2=192.168.1.32";
+      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address)) return "bad-timers";
       byMat[mat] = address;
     }
     Object.assign(this.settings, { judoshiai, timers: byMat, ...(password === null ? {} : { password }) });
@@ -311,7 +313,7 @@ export class Listening {
       return null;
     } catch {
       this.here("DISK-1", true);
-      return FAULTS["DISK-1"][0];
+      return "disk";
     }
   }
 
@@ -334,28 +336,28 @@ export class Listening {
    * internet, because a hall without internet is common and its disk must be tested all the same.
    */
   async check(): Promise<Step[]> {
-    const tests: { what: string; mat?: number; run: () => Promise<Code | null> | Code | null; used?: boolean }[] = [
-      { what: "This computer's network", run: () => (myAddresses().length === 0 ? "NET-1" : null) },
-      { what: "JudoShiai", run: () => this.checkProgram() },
-      ...(this.core.mats.length === 0 ? [{ what: "The timers", run: () => "TIMER-1" as const }] : this.core.mats.map((mat) => ({ what: `Mat ${String(mat)}: JudoTimer`, mat, run: () => this.checkTimer(mat) }))),
-      { what: "This computer's disk", run: () => {
+    const tests: { id: Step["id"]; what: string; mat?: number; run: () => Promise<Code | null> | Code | null; used?: boolean }[] = [
+      { id: "net", what: "This computer's network", run: () => (myAddresses().length === 0 ? "NET-1" : null) },
+      { id: "program", what: "JudoShiai", run: () => this.checkProgram() },
+      ...(this.core.mats.length === 0 ? [{ id: "timers" as const, what: "The timers", run: () => "TIMER-1" as const }] : this.core.mats.map((mat) => ({ id: "mat" as const, what: `Mat ${String(mat)}: JudoTimer`, mat, run: () => this.checkTimer(mat) }))),
+      { id: "disk", what: "This computer's disk", run: () => {
         const works = this.diskWorks();
         this.here("DISK-1", !works);
         return works ? null : "DISK-1";
       } },
-      { what: "Internet", run: async () => ((await Promise.all(this.options.internet.map(reaches))).includes(true) ? null : "NET-2") },
-      { what: "CompDesk", used: this.options.cloud !== "", run: async () => ((await answers(this.options.cloud)) ? null : "CLOUD-1") },
+      { id: "internet", what: "Internet", run: async () => ((await Promise.all(this.options.internet.map(reaches))).includes(true) ? null : "NET-2") },
+      { id: "cloud", what: "CompDesk", used: this.options.cloud !== "", run: async () => ((await answers(this.options.cloud)) ? null : "CLOUD-1") },
     ];
     const steps: Step[] = [];
     let stopped = false;
-    for (const { what, mat, run, used } of tests) {
+    for (const { id, what, mat, run, used } of tests) {
       const at = mat === undefined ? {} : { mat };
-      if (used === false) steps.push({ what, state: "not-used" });
-      else if (stopped) steps.push({ what, state: "not-tested", ...at });
+      if (used === false) steps.push({ id, what, state: "not-used" });
+      else if (stopped) steps.push({ id, what, state: "not-tested", ...at });
       else {
         const code = await run();
         stopped = code !== null;
-        steps.push({ what, state: stopped ? "fault" : "ok", ...(code === null ? {} : { code }), ...at });
+        steps.push({ id, what, state: stopped ? "fault" : "ok", ...(code === null ? {} : { code }), ...at });
         if (code !== null) this.log.write(code, mat, {}, "fault");
       }
     }

@@ -162,11 +162,15 @@ test("the status page opens only on this computer, and its buttons only from the
   assert.equal((await get(port, "/", { headers: { host: "evil.example.com" } })).status, 403);
   assert.equal((await get(port, "/check", { method: "POST" })).status, 403);
   await until(() => x.h.core.matchOn(1) !== null);
-  const body = (await get(port, "/")).body;
-  assert.ok(body.includes("http://192.168.1.20:4382/mat/1") && body.includes("another program on this computer uses their port"));
+  const now = JSON.parse((await get(port, "/status.json")).body) as { strip: { port: number; addresses: string[] }; faults: { code: string }[] };
+  assert.deepEqual([now.strip, now.faults.some((f) => f.code === "STRIP-1")], [{ port: 4382, addresses: ["192.168.1.20"] }, true]);
+  // Without CompDesk there is no guide: the technical page is the first one, with its own files.
+  assert.ok((await get(port, "/")).body.includes("/details.js"));
+  assert.equal((await get(port, "/details.js")).status, 200);
   const post = async (path: string) => (await get(port, path, { method: "POST", headers: { host: `127.0.0.1:${String(port)}`, origin: own } })).status;
   assert.equal(await post("/check"), 303);
-  assert.ok((await get(port, "/")).body.includes("There is no internet here."));
+  const checked = await get(port, "/check", { method: "POST", headers: { host: `127.0.0.1:${String(port)}`, origin: own, accept: "application/json" } });
+  assert.ok((JSON.parse(checked.body) as { steps: { id: string; code?: string }[] }).steps.some((s) => s.id === "internet" && s.code === "NET-2"));
   assert.equal(await post("/report"), 303);
   const [file] = fs.readdirSync(`${x.data}/reports`);
   assert.ok(file !== undefined && !/PROVNAMN|PÅHITT|Testbyns/.test(fs.readFileSync(`${x.data}/reports/${file}`, "utf8")));

@@ -83,7 +83,7 @@ test("sends nothing before it is paired; then all, then only what is new", async
   const x = await hall(t);
   await until(() => x.h.cloud?.state === "not-paired" && x.h.core.state.program.link === "ok");
   assert.equal(x.cloud.calls.length, 0);
-  assert.match((await x.h.pair("WRONG")) ?? "", /code was wrong/);
+  assert.equal(await x.h.pair("WRONG"), "pair-code");
   assert.equal(await x.h.pair("ABC123"), null);
   assert.equal(fs.statSync(`${x.data}/follow-pairing.json`).mode & 0o777, 0o600);
   await until(() => x.cloud.first()?.matches.length === 1);
@@ -161,11 +161,14 @@ test("says when the pairing has ended or nothing is to be followed, and can be p
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => server.close());
   const page = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  assert.match(await (await fetch(`${page}/details`)).text(), /Pairing code from CompDesk/);
   const res = await fetch(`${page}/pair`, { method: "POST", redirect: "manual", headers: { origin: page, "content-type": "application/x-www-form-urlencoded" }, body: "code=ABC123" });
   assert.equal(res.status, 303);
+  // The page itself asks for the answer, in codes it has words for.
+  const post = async (path: string, body: string) => (await fetch(`${page}${path}`, { method: "POST", headers: { origin: page, accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body })).json() as Promise<unknown>;
+  assert.deepEqual(await post("/pair", "code=wrong"), { said: "pair-code" });
+  assert.deepEqual(await post("/settings", "judoshiai=here"), { said: "bad-address" });
+  assert.deepEqual(await post("/settings", "timers=1"), { said: "bad-timers" });
   await until(() => x.codes().includes("CLOUD-3") && !x.codes().includes("CLOUD-2"));
-  assert.doesNotMatch(await (await fetch(`${page}/details`)).text(), /Pairing code from CompDesk/);
 });
 
 test("names: an unknown age is a child's, and broken text is mended", () => {

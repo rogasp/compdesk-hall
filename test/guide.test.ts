@@ -281,7 +281,8 @@ test("only its own page may press, and the page and its files are served without
   const page = await fetch(x.url);
   assert.match(page.headers.get("content-security-policy") ?? "", /^default-src 'none'; script-src 'self';/);
   for (const f of ["guide.js", "guideTexts.js", "guide.css", "inter-latin-500.woff2", "faults.json", "agreement.json?lang=sv"]) assert.equal((await fetch(`${x.url}/${f}`)).status, 200, f);
-  assert.match(await (await fetch(`${x.url}/details`)).text(), /Settings/);
+  assert.match(await (await fetch(`${x.url}/details`)).text(), /src="\/details\.js"/);
+  for (const f of ["common.js", "details.js"]) assert.equal((await fetch(`${x.url}/${f}`)).status, 200, f);
 });
 
 test("every text is there in five languages, and the page asks for none that is missing", async () => {
@@ -294,6 +295,13 @@ test("every text is there in five languages, and the page asks for none that is 
   for (const [l] of LANGS.slice(1)) for (const c of Object.keys(FAULTS)) assert.equal(OTHER[l ?? ""]?.[c]?.length, 2, `${String(l)} ${c}`);
   const js = fs.readFileSync(new URL("../src/page/guide.js", import.meta.url), "utf8");
   for (const [, k] of js.matchAll(/\bt\("([\w.-]+)"/g)) assert.ok(ROWS[k ?? ""], String(k));
+  const details = fs.readFileSync(new URL("../src/page/details.js", import.meta.url), "utf8");
+  for (const [, k] of details.matchAll(/\bt\("([\w.-]+)"/g)) assert.ok(ROWS[k ?? ""], String(k));
+  // The ones that are put together from a state.
+  for (const k of ["not-paired", "starting", "online", "offline", "ended", "not-following"]) assert.ok(ROWS[`d.cloud.${k}`], k);
+  for (const k of ["none", "live", "lost", "next", "win"]) assert.ok(ROWS[`d.view.${k}`], k);
+  for (const k of ["net", "timers", "disk", "internet", "ok", "fault", "not-tested", "not-used"]) assert.ok(ROWS[`d.s.${k}`], k);
+  for (const k of ["no-cloud", "cloud", "too-many", "pair-code", "disk", "no-contact", "bad-address", "bad-timers"]) assert.ok(ROWS[`e.${k}`], k);
   const guide = fs.readFileSync(new URL("../src/guide.ts", import.meta.url), "utf8");
   for (const [, k] of guide.matchAll(/new Told\("([\w-]+)"\)/g)) assert.ok(ROWS[`e.${k ?? ""}`], String(k));
 });

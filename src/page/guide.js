@@ -3,7 +3,8 @@
  * The guide's page. It asks the hall program how things are once a second and draws it. Everything
  * that came from outside goes through esc(). No framework and no build step.
  */
-import { LANGS, T, FAULTS } from "/guideTexts.js";
+import { ICON, check, esc, fault, knowFaults, lang, setLang, t } from "/common.js";
+import { LANGS, FAULTS } from "/guideTexts.js";
 
 const view = document.getElementById("view");
 const STEPS = ["find", "account", "show", "test"];
@@ -11,7 +12,6 @@ const COUNTRIES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE B
 
 let d = null;
 let lost = 0;
-let faultsEn = {};
 let agreement = null;
 let error = null;
 let busy = false;
@@ -19,24 +19,8 @@ let drawn = "";
 let after = null;
 /** What the person has typed and chosen, until it is sent. */
 const f = { lang: "en", email: "", code: "", club: "", name: "", country: "", terms: false, password: "", show: { mats: true, tree: true, results: true, stream: true }, children: "first", childAge: 13, agree: false, anew: false, read: false, streams: false, filled: false };
-try {
-  f.lang = localStorage.getItem("lang") ?? navigator.language.slice(0, 2);
-} catch {
-  // No storage: the language is asked for each time.
-}
-if (!LANGS.some(([l]) => l === f.lang)) f.lang = "en";
+f.lang = lang();
 
-const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-/** A text, with what stands in {braces} filled in and made safe. */
-const t = (key, x = {}) => (T[f.lang][key] ?? T.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => esc(x[k] ?? ""));
-const fault = (code) => FAULTS[f.lang]?.[code] ?? faultsEn[code] ?? [code, ""];
-const ICON = {
-  ok: () => `<svg viewBox="0 0 24 24" role="img" aria-label="${t("i.ok")}"><path d="M4 13l5 5L20 6"/></svg>`,
-  bad: () => `<svg viewBox="0 0 24 24" role="img" aria-label="${t("i.bad")}"><path d="M12 4v10M12 18v3"/></svg>`,
-  wait: () => `<svg viewBox="0 0 24 24" role="img" aria-label="${t("i.wait")}"><path d="M5 12h14"/></svg>`,
-  spin: () => `<div class="spin" role="img" aria-label="${t("i.spin")}"></div>`,
-};
-const check = (icon, title, right = "", under = "") => `<div class="check is-${icon}">${ICON[icon]()}<b>${title}</b><span class="s m right">${right}</span>${under === "" ? "" : `<span class="s m under">${under}</span>`}</div>`;
 const button = (id, text, { main = false, off = false } = {}) => `<button type="button" class="b${main ? " p" : ""}" id="${id}"${off || busy ? " disabled" : ""}>${text}</button>`;
 const go = (to, text, main = false, off = false) => button(`go-${to}`, text, { main, off });
 const field = (id, label, extra = "") => `<label class="field"><span>${label}</span><input class="t" id="${id}" value="${esc(f[id])}" ${extra}></label>`;
@@ -286,12 +270,7 @@ view.addEventListener("input", (e) => {
   if (id === "lang") {
     agreement = null;
     f.agree = false;
-    document.documentElement.lang = f.lang;
-    try {
-      localStorage.setItem("lang", f.lang);
-    } catch {
-      // Asked for again the next time.
-    }
+    setLang(f.lang);
   }
   // What is typed stays as it is typed: the page is drawn again only when something else changed.
   if (type === "checkbox" || id === "lang") draw();
@@ -305,8 +284,7 @@ addEventListener("hashchange", () => {
   void look();
   scrollTo(0, 0);
 });
-document.documentElement.lang = f.lang;
 draw();
-fetch("/faults.json").then((r) => r.json()).then((x) => (faultsEn = x), () => {});
+knowFaults();
 await look();
 setInterval(() => void look(), 1000);
