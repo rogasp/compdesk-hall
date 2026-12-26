@@ -120,6 +120,47 @@ try {
   await lab.startMain();
   await same("JudoShiai is opened with the draw only", 30);
 
+  // Two whole classes (S2.39): the bracket says who meets whom, and the places come as in JudoShiai.
+  const klass = async (n) => (await cloud()).classes.find((c) => c.class === n);
+  const CLASSES = [[1, 10001], [2, 10002]];
+  for (const [, n] of CLASSES) {
+    const c = await klass(n);
+    ok(`${n}: a checked format for ${c.count} athletes, no place before a match`, c.bracket !== null && c.bracket.length === c.matches.length && c.places.length === 0, `format ${c.system}/${c.table}`);
+  }
+  await Promise.all(CLASSES.map(async ([mat, n]) => {
+    for (let i = 0; i < 40; i++) {
+      const next = (await table()).find((r) => Number(r[0]) === n && Number(r[2]) > 1 && Number(r[3]) > 1 && Number(r[6]) + Number(r[7]) === 0);
+      if (next === undefined) return;
+      await result(mat, n, Number(next[1]), (Number(next[1]) * 7 + n) % 3 === 0 ? "second" : "first");
+    }
+  }));
+  await same("two classes are played");
+  await d("exec", N.main, "mkdir", "-p", "/tmp/out");
+  const x = (cmd) => d("exec", "-e", "DISPLAY=:9", N.main, "sh", "-c", cmd);
+  await x(`W=$(xdotool search --name "JudoShiai - " | head -1); xdotool windowactivate --sync $W; xdotool windowmove $W 0 0 windowsize $W 1270 760; sleep 1; xdotool mousemove 389 45 click 1; sleep 0.7; xdotool mousemove 430 68 click 1`);
+  await x(`timeout 20 xdotool search --sync --name "Choose a directory" >/dev/null; sleep 1; W=$(xdotool search --name "Choose a directory" | tail -1); xdotool windowmove $W 0 0 windowsize $W 1270 790; sleep 1; xdotool type /tmp/out/; sleep 1; xdotool key Return`);
+  const printed = await until("JudoShiai's own list of results", async () => JSON.parse(await d("exec", N.main, "cat", "/tmp/out/results.json")), 40);
+  fs.writeFileSync(path.join(out, "results.json"), JSON.stringify(printed, null, 1));
+  for (const [, n] of CLASSES) {
+    const c = await klass(n);
+    const by = new Map(c.matches.map((m) => [m.number, m]));
+    const end = (m, won) => (m.first <= 1 || m.second <= 1 ? (won ? Math.max(m.first, m.second) : 1) : (m.winner === 1) === won ? m.first : m.second);
+    let [sides, bad] = [0, 0];
+    for (const b of c.bracket) for (const side of ["first", "second"]) {
+      const f = b[side];
+      const from = f && ("winnerOf" in f ? end(by.get(f.winnerOf), true) : "loserOf" in f ? end(by.get(f.loserOf), false) : null);
+      if (from === null) continue;
+      sides++;
+      if ((by.get(b.number)[side] ?? 1) !== from) bad++;
+    }
+    ok(`${n}: ${sides} sides of later matches are who the bracket says`, bad === 0 && (sides > 0 || c.system === 1), `${bad} are not`);
+    say(`      places ${c.places.map((p) => `${p.place}:${p.athlete}`).join(" ")}`);
+    const name = n === 10001 ? "Trial A8" : "Trial B5";
+    const theirs = new Map((printed.find((p) => p.category === name)?.competitors ?? []).map((p) => [p.ix, p.pos]));
+    ok(`${n}: ${c.places.length} places are JudoShiai's own`, theirs.size > 0 && c.places.length >= 3 && c.places.every((p) => theirs.get(p.athlete) === p.place), JSON.stringify([...theirs]));
+    say(`      JudoShiai gives ${theirs.size} places`);
+  }
+
   const kept = await d("exec", "compdesk-postgres", "pg_dump", "-U", "compdesk", "-d", DB, "--data-only");
   ok("no child's last name and no year of birth is in the cloud", !/LILLPROV|PROVDOTTER|MÖNSTER|TESTLUND|DEMOBERG|"born"/.test(kept) && kept.includes("PROVNAMN") && kept.includes("Cleo"));
   const log = await psql(DB, "select action, count(*) from audit_log where action like 'followed.%' group by 1 order by 1");
