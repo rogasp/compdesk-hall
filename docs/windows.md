@@ -35,5 +35,11 @@ in about 2 seconds, finds JudoShiai by itself, serves the guide, the technical p
 saves settings and reports under `%LOCALAPPDATA%`, opens only the page when started twice, starts
 again with its settings, and puts back a program file that was changed.
 
-**Not tried:** a real Windows computer, its firewall question and its warning, the browser opening
-by itself, closing the window with the mouse, a JudoTimer on Windows, sending to the cloud from it.
+**On Windows Server 2025, 2026-12-27, by the owner,** with JudoShiai 4.4.2, JudoTimer and JudoWeight on
+the same computer: started from a shortcut, the guide in the browser, JudoShiai and the timer found by
+themselves, sign-in, publishing, matches with the live page and the strip beside, a hold to ippon, a
+rest time. The program was stopped and replaced during a rest: the new one went on by itself, without a
+new sign-in.
+
+**Not tried:** the warning for a program that is not signed on an ordinary Windows 11, other computers
+in a real hall (firewall), more than one JudoTimer on Windows, OBS.
