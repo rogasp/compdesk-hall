@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --import ./src/hooks.ts src/main.ts",
     "follow": "node src/followMain.ts",
+    "file": "node src/fileMain.ts",
     "replay": "node src/replay.ts",
     "test": "node --import ./src/hooks.ts --test \"test/*.test.ts\"",
     "vendor": "sh tools/vendor.sh"

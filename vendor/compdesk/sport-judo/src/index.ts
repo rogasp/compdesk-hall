@@ -23,7 +23,7 @@ export { judgeReported, type ReportedError, type ReportedScore } from "./reporte
 export { parseJudoRules, type ShapeError } from "./parse.js";
 export { IJF_SOR } from "./packages/ijf-sor.js";
 export { SE_TB_U13 } from "./packages/se-tb-u13.js";
-export { JUDO_PACKAGES, lookupJudoPackage } from "./packages/index.js";
+export { JUDO_PACKAGES, judoPackageWithTime, lookupJudoPackage } from "./packages/index.js";
 export {
   startMatch,
   append,

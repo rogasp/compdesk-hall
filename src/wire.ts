@@ -61,7 +61,8 @@ export type Label =
   | { is: "winner"; side: 0 | 1 | 2 }
   /** Ippon, waza-ari, yuko, shido. */
   | { is: "points"; first: number[]; second: number[] }
-  | { is: "clock"; seconds: number | null; rest: boolean }
+  /** `rest`: this is the rest time of that side, not the match. */
+  | { is: "clock"; seconds: number | null; rest: false | 1 | 2 }
   | { is: "running"; on: boolean; rest: boolean }
   | { is: "hold"; seconds: number }
   /** The side is known only when the timer says it, 0 until then. */
@@ -111,6 +112,8 @@ const LABEL: Readonly<Record<Format, { union: number; category: number; rows: re
   5: { union: 208, category: 8, rows: [8, 56], name: 48 },
   7: { union: 240, category: 16, rows: [32, 76], name: 44 },
 };
+/** In the flags beside a rest time: the first side rests. Otherwise it is the second. */
+const BLUE_RESTS = 8;
 /** After it: eleven numbers about how it looks, then the kind. */
 const LOOKS = 88;
 
@@ -138,7 +141,7 @@ function label(format: Format, raw: Buffer): Label | null {
     case 138: return { is: "points", first: [0, 1, 2, 3].map(at), second: [5, 6, 7, 8].map(at) };
     case 139: return { is: "hold", seconds: at(0) * 10 + at(1) };
     // Sixty minutes or more is how it shows an empty clock.
-    case 140: return { is: "clock", seconds: at(0) < 60 ? at(0) * 60 + at(1) * 10 + at(2) : null, rest: at(3) !== 0 };
+    case 140: return { is: "clock", seconds: at(0) < 60 ? at(0) * 60 + at(1) * 10 + at(2) : null, rest: at(3) !== 0 && (at(4) & BLUE_RESTS ? 1 : 2) };
     case 141: return { is: "holding", on: at(2) !== 0, side: at(0) === 3 ? 1 : at(0) === 4 ? 2 : 0 };
     case 142: return { is: "running", on: at(0) !== 0, rest: at(1) !== 0 };
     default: return { is: "other", kind };

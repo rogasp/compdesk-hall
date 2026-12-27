@@ -21,6 +21,7 @@ type Live = Extract<StripView, { phase: "live" }>;
 export type LiveMat = { mat: number } & On &
   (
     | { phase: "next" | "lost" }
+    | { phase: "rest"; side: 1 | 2; clock: number | null }
     | { phase: "win"; winner: 1 | 2; method: string }
     | { phase: "live"; first: number[]; second: number[]; clock: number | null; running: boolean; golden: boolean; hold: Live["hold"] }
   );
@@ -46,6 +47,7 @@ export class MatsNow {
       }
       const on = { class: index, number: q.number };
       this.last.set(mat, on);
+      if (v.phase === "rest") return [{ mat, ...on, phase: "rest", side: v.side, clock: v.clock }];
       if (v.phase !== "live") return [{ mat, ...on, phase: v.phase }];
       return [{ mat, ...on, phase: "live", first: v.points.first, second: v.points.second, clock: v.clock, running: v.running, golden: v.golden, hold: v.hold }];
     });
@@ -54,7 +56,7 @@ export class MatsNow {
 
 /** The same but for what a clock does by itself. */
 const still = (mats: readonly LiveMat[]) =>
-  JSON.stringify(mats.map((m) => (m.phase === "live" ? { ...m, clock: m.clock === null, hold: m.hold?.side } : m)));
+  JSON.stringify(mats.map((m) => (m.phase === "live" ? { ...m, clock: m.clock === null, hold: m.hold?.side } : m.phase === "rest" ? { ...m, clock: m.clock === null } : m)));
 
 export class LiveSender {
   private readonly pairing: () => Pairing | null;
