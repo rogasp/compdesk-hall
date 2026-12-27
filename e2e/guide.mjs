@@ -113,7 +113,33 @@ try {
   await press("do-club");
   await head("Vi tittar på er klubb");
   await shot("3-waits");
-  ok("nothing is sent before the choices", (await psql(DB, "select count(*) from events")) === "0");
+  ok("nothing is sent before the choices", (await psql(DB, "select count(*) from events")).trim() === "0");
+
+  // The club has taken the entries in CompDesk: the same competition must not be made once more.
+  const { day } = (await (await fetch(`${STATUS}/guide.json`)).json()).program;
+  const made = async (name, entries) => {
+    const id = (await psql(DB, `insert into events (tenant_id, name, starts_on) select id, '${name}', '${day}' from tenants returning id`)).split("\n")[0].trim();
+    await psql(DB, `insert into entries (tenant_id, event_id, first_name, last_name, club, country, birth_year, sex, weight, source) select tenant_id, id, 'Prov', 'Namn'||n, 'Klubb '||(n % 4), 'FI', 2000, 'F', '57', 'manual' from events, generate_series(1, ${entries}) n where id = '${id}'`);
+    return id;
+  };
+  await made("Testbyns Knatteträff", 3);
+  // Only a club that is approved can have made one in CompDesk.
+  const waiting = await psql(DB, "select access_status from tenants");
+  await psql(DB, "update tenants set access_status='approved'");
+  await press("do-refresh");
+  await head("Du är inloggad");
+  await note("Vilken tävling är det");
+  await shot("3-which");
+  ok("another name on the same day: nothing is chosen for the club, and there is no way on", (await page.locator('[name="event"]:checked').count()) === 0 && (await page.locator("#go-show").isDisabled().catch(() => true)));
+  await psql(DB, "update events set name = 'Testbyns Open' where name = 'Testbyns Knatteträff'");
+  await page.reload();
+  await head("Du är inloggad");
+  await note("Är det här er tävling");
+  await note("3 anmälda från 3 klubbar");
+  await shot("3-same");
+  const wanted = await psql(DB, "select id from events");
+  ok("the same name: that one is chosen", (await page.getAttribute('[name="event"]:checked', "value")) === wanted.trim());
+  await psql(DB, `update tenants set access_status='${waiting.trim()}'`);
   await press("go-show");
   await head("Vad ska publiken få se");
   await page.waitForSelector("#agree");
@@ -126,6 +152,7 @@ try {
   await press("do-test");
   await head("Allt fungerar");
   await shot("5-test");
+  ok("the same competition with its entries, and no second one", (await psql(DB, "select e.id, e.followed, (select count(*) from entries x where x.event_id = e.id) from events e")).trim() === `${wanted.trim()}|t|3`);
   const preview = await page.getAttribute("a[target=_blank]", "href");
   const slug = new URL(preview).pathname.slice(1);
   ok("before Publish nobody can see it", (await seen(slug)).status === 404);

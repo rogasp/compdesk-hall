@@ -16,6 +16,7 @@ let agreement = null;
 /** The club's competitions the same day, and what they were asked for. */
 let same = null;
 let sameFor = "";
+let asked = "";
 let error = null;
 let busy = false;
 let drawn = "";
@@ -165,6 +166,8 @@ function draw() {
 }
 function to(step) {
   error = null;
+  // One may have been made in CompDesk meanwhile.
+  sameFor = "";
   if (location.hash === `#${step}`) draw();
   else location.hash = step;
   scrollTo(0, 0);
@@ -184,13 +187,15 @@ async function look() {
 }
 async function askSame() {
   const key = sameKey();
-  same = null;
+  if (asked !== key) same = null;
   try {
     const res = await fetch(`/same-day.json?club=${encodeURIComponent(f.club)}`, { signal: AbortSignal.timeout(12_000) });
     if (!res.ok || key !== sameKey()) return;
     same = await res.json();
     sameFor = key;
-    f.event = sure();
+    // Asked again for the same one: what the person has chosen stays, if it is still there.
+    if (asked !== key || (f.event !== "new" && !same.some((e) => e.id === f.event && !e.drawn))) f.event = sure();
+    asked = key;
   } catch {
     // Asked for again at the next look.
   }
@@ -239,7 +244,7 @@ const CLICK = {
     same = null;
     await act("out");
   },
-  "do-refresh": () => act("refresh"),
+  "do-refresh": () => ((sameFor = ""), act("refresh")),
   "do-club": () => act("club", { name: f.name, country: f.country, terms: f.terms }),
   "do-choose": async () => {
     const first = !d.page?.agreement || f.anew || d.other;
