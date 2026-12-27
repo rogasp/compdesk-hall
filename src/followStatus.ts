@@ -95,6 +95,10 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
           guide.keep();
           return send(res, 200, "application/json", JSON.stringify(guide.now(hall.core.mats.map((m) => `http://${seen.addresses[0] ?? "127.0.0.1"}:${String(seen.port)}/mat/${String(m)}`))));
         }
+        if (url === "/same-day.json") {
+          const club = new URLSearchParams((req.url ?? "").split("?")[1]).get("club") ?? "";
+          return void guide.sameDay(club).then((x) => send(res, 200, "application/json", JSON.stringify(x)), () => send(res, 502, "text/plain", "no answer"));
+        }
         if (url === "/agreement.json") {
           const lang = new URLSearchParams((req.url ?? "").split("?")[1]).get("lang") ?? "en";
           return void guide.agreement(lang).then((x) => send(res, 200, "application/json", JSON.stringify(x)), () => send(res, 502, "text/plain", "no answer"));

@@ -58,6 +58,8 @@ class Cloud {
       if (cookie !== "s=1") return say(401, { error: "not-signed-in" });
       if (what === "GET /auth/me") return say(200, { email: "a@example.org", tenantIds: this.approved ? ["c1"] : [], signup: this.approved ? null : { application: this.applied } });
       if (what === "POST /auth/application") return (this.applied = { tenantId: "c1", organisation: String(body["organisation"]), status: "waiting" }), say(201, {});
+      if (what === "GET /tenants/c1/same-day-events") return say(200, [{ id: "old", name: "Testbyns Open", entries: 84, clubs: 11, followed: false, drawn: false }]);
+      if (what === "POST /tenants/c1/followed-events" && body["eventId"] !== undefined) return body["eventId"] === "drawn" ? say(409, { error: "has-draws" }) : say(201, { id: body["eventId"] });
       if (what === "POST /tenants/c1/followed-events") {
         const e = this.events.find((x) => x["name"] === body["name"] && x["startsOn"] === body["startsOn"]) ?? { id: `EV${String(this.events.length + 1)}`, ...body };
         if (!this.events.includes(e)) this.events.push(e);
@@ -134,6 +136,27 @@ const code = (x: { h: Listening }) => x.h.core.faults.map((f) => f.code);
 
 // They mostly wait, each for its own programs.
 describe("the guide", { concurrency: 4 }, () => {
+test("it asks which competition it is, and takes the one with the entries", async (t) => {
+  const x = await hall(t);
+  const same = async () => (await fetch(`${x.url}/same-day.json?club=c1`)).json() as Promise<{ id: string }[]>;
+  assert.deepEqual(await same(), []);
+  await x.signIn();
+  assert.deepEqual((await same()).map((e) => e.id), ["old"]);
+  assert.ok(x.cloud.calls.some((c) => c.what === "GET /tenants/c1/same-day-events"));
+  assert.equal(await x.choose({ event: "drawn" }), "has-draws");
+  assert.equal(x.h.pairedTo, null);
+  assert.equal(await x.choose({ event: "old" }), null);
+  assert.equal(x.h.pairedTo?.eventId, "old");
+  assert.equal(x.cloud.events.length, 0);
+});
+test("a separate one is made once, also when the button is pressed again after a fault", async (t) => {
+  const x = await hall(t);
+  await x.signIn();
+  assert.equal(await x.choose({ event: "new", agreed: "older" }), "agreement-changed");
+  assert.equal(await x.choose({ event: "new", agreed: "older" }), "agreement-changed");
+  const made = x.cloud.calls.filter((c) => c.what === "POST /tenants/c1/followed-events");
+  assert.deepEqual([made.length, made[0]?.body["anew"], made[0]?.body["agreement"]], [1, true, "older"]);
+});
 test("nothing leaves the hall before the agreement and the choices", async (t) => {
   const x = await hall(t);
   assert.deepEqual([(await x.now()).program.name, (await x.now()).program.day, (await x.now()).account.is], ["Testbyns Open", "2027-03-20", "out"]);

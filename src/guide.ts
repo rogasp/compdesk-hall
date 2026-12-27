@@ -22,6 +22,9 @@ type Page = {
 type Me = { email: string; tenantIds: string[]; signup: { application: { tenantId: string; organisation: string; status: string } | null } | null };
 export type Step = { id: "program" | "timers" | "cloud" | "page"; state: "waiting" | "running" | "ok" | "later" | "fault"; code?: string; mats?: number[]; matches?: number; classes?: number };
 
+/** One of the club's competitions on the day JudoShiai gives. */
+export type SameDay = { id: string; name: string; entries: number; clubs: number; followed: boolean; drawn: boolean };
+
 /** Something the person must be told: a code the page has words for. */
 class Told extends Error {}
 const told = (e: unknown): string => {
@@ -49,6 +52,7 @@ export class Guide {
   private clubs: { id: string; name: string }[] = [];
   private page: Page | null = null;
   private steps: Step[] = [];
+  private made: { key: string; id: string } | null = null;
   private testing = false;
   private busy = false;
 
@@ -86,6 +90,14 @@ export class Guide {
   }
   /** The text of the agreement, for the page. */
   agreement = (lang: string) => this.call<{ version: string; title: string; points: string[] }>("GET", `/live-agreement?lang=${/^(en|sv|de|fr|es)$/.test(lang) ? lang : "en"}`);
+
+  /** The club's competitions on the same day, for the question which one it is. Without a day there is none to ask about. */
+  async sameDay(club: string): Promise<SameDay[]> {
+    const day = dayOf(this.hall.core.state.info.date ?? "");
+    const tenant = this.mine.includes(club) ? club : this.mine[0];
+    if (day === null || tenant === undefined) return [];
+    return this.call<SameDay[]>("GET", `/tenants/${tenant}/same-day-events?day=${day}`);
+  }
 
   private asking = 0;
   /** Called with each look at the page. */
@@ -213,8 +225,14 @@ export class Guide {
       const name = (s.info.name ?? "").trim().slice(0, 200) || "JudoShiai";
       const startsOn = dayOf(s.info.date ?? "");
       const matCount = Math.min(MAX_MATS, Math.max(1, s.info.mats, ...this.hall.core.mats));
-      // The one with this name and date, made if it is not there.
-      eventId = (await this.call<{ id: string }>("POST", `/tenants/${tenant}/followed-events`, { name, startsOn, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, matCount })).id;
+      // The one the person pointed at, or a new one. Without an answer: the one with this name and date, made if it is not there.
+      const event = text(x["event"]);
+      const which = event === "" ? {} : event === "new" ? { anew: true } : { eventId: event };
+      // Pressed again after something went wrong further down: not one more.
+      const key = JSON.stringify([tenant, name, startsOn, event]);
+      if (this.made?.key !== key)
+        this.made = { key, id: (await this.call<{ id: string }>("POST", `/tenants/${tenant}/followed-events`, { name, startsOn, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, matCount, agreement: agreed, ...which })).id };
+      eventId = this.made.id;
     }
     const show = (typeof x["show"] === "object" && x["show"] !== null ? x["show"] : {}) as Record<string, unknown>;
     const agreement = agreed === "" ? {} : { agreement: agreed };
@@ -233,6 +251,7 @@ export class Guide {
       this.hall.chose(chosen);
     }
     if (old === null) this.hall.isTheOne();
+    this.made = null;
     this.steps = [];
   }
 
@@ -299,7 +318,7 @@ export class Guide {
   }
 }
 /** What CompDesk can say no to, and the page can explain. */
-const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet", "not-approved"]);
+const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet", "not-approved", "has-draws"]);
 const text = (x: unknown) => (typeof x === "string" ? x.slice(0, 300) : "");
 async function soon(f: () => Promise<boolean> | boolean): Promise<boolean> {
   for (const end = Date.now() + WAIT_MS; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) if (await f()) return true;

@@ -41,6 +41,11 @@ input.t, select.t { min-height: 44px; width: 100%; border: 1px solid var(--muted
 .tick { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
 .tick input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--accent); }
 .tick b, .tick span { display: block; }
+.opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
+.opt:has(:checked) { border: 2px solid var(--accent); padding: 11px 13px; }
+.opt input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.opt b, .opt span span { display: block; overflow-wrap: anywhere; }
+.opt.off { cursor: default; } .opt.off b { color: var(--muted); }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 20px; }
 .choice { display: flex; flex-wrap: wrap; border: 0; padding: 0; gap: 8px; }
 .choice button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 7px 17px; }

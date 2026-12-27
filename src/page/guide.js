@@ -13,12 +13,15 @@ const COUNTRIES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE B
 let d = null;
 let lost = 0;
 let agreement = null;
+/** The club's competitions the same day, and what they were asked for. */
+let same = null;
+let sameFor = "";
 let error = null;
 let busy = false;
 let drawn = "";
 let after = null;
 /** What the person has typed and chosen, until it is sent. */
-const f = { lang: "en", email: "", code: "", club: "", name: "", country: "", terms: false, password: "", show: { mats: true, tree: true, results: true, stream: true }, children: "first", childAge: 13, agree: false, anew: false, read: false, streams: false, filled: false };
+const f = { lang: "en", email: "", code: "", club: "", name: "", country: "", terms: false, password: "", show: { mats: true, tree: true, results: true, stream: true }, children: "first", childAge: 13, agree: false, anew: false, event: "", read: false, streams: false, filled: false };
 f.lang = lang();
 
 const button = (id, text, { main = false, off = false } = {}) => `<button type="button" class="b${main ? " p" : ""}" id="${id}"${off || busy ? " disabled" : ""}>${text}</button>`;
@@ -33,6 +36,28 @@ function page(step, body, foot) {
   const at = STEPS.indexOf(step);
   const list = at < 0 ? "" : `<ol class="progress" aria-label="${t("step", { n: at + 1, all: STEPS.length })}">${STEPS.map((s, i) => `<li class="${i < at ? "did" : i === at ? "at" : ""}"${i === at ? ' aria-current="step"' : ""}>${i + 1} <span>${t(`p.${s}`)}</span></li>`).join("")}</ol>`;
   return `<div class="bar"><span>${t("bar")}</span><a href="/details">${t("details")}</a></div><div class="in">${list}${body}${said()}<div class="foot">${foot}</div></div>`;
+}
+
+/** The first time, and when another competition is open: which one in CompDesk is it? */
+const asks = () => !d.page?.agreement || f.anew || d.other;
+const sameKey = () => JSON.stringify([f.club, d.program.name, d.program.day]);
+/** It must be said which one before anything is made. */
+const unsaid = () => d.account.is === "ready" && asks() && (same === null || (same.length > 0 && f.event === ""));
+/** Chosen from the start only when there is no doubt. */
+function sure() {
+  const alike = same.filter((e) => e.name === d.program.name.trim());
+  if (alike.length === 1 && !alike[0].drawn) return alike[0].id;
+  return same.length > 0 && same.every((e) => e.drawn) ? "new" : "";
+}
+function which() {
+  if (same === null) return `<p class="m">${t("which.wait")}</p>`;
+  if (same.length === 0) return "";
+  const one = same.length === 1 && same[0].name === d.program.name.trim();
+  const name = d.program.name || t("noname");
+  const option = (value, title, under, off = false) => `<label class="opt${off ? " off" : ""}"><input type="radio" name="event" value="${esc(value)}"${f.event === value ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><span class="s m">${under}</span></span></label>`;
+  return `<div class="stack" role="radiogroup" aria-labelledby="which"><h2 id="which">${t(one ? "which.one" : "which.many")}</h2><p class="m">${t(one ? "which.same" : "which.day", { name })}</p>${same
+    .map((e) => option(e.id, one && !e.drawn ? t("which.yes", e) : esc(e.name), e.drawn ? t("which.drawn") : [t("which.counts", e), t(e.followed ? "which.followed" : "which.here")].join(" "), e.drawn))
+    .join("")}${option("new", t("which.no"), t("which.left", { name }))}</div>`;
 }
 
 const V = {
@@ -55,7 +80,7 @@ const V = {
   account: () => {
     const a = d.account;
     const next = after ?? "show";
-    const foot = (off) => `${go(d.paired ? "day" : "find", t("back"))}<span class="grow"></span>${go(next, t("next"), true, off)}`;
+    const foot = (off, choose = false) => `${go(d.paired ? "day" : "find", t("back"))}<span class="grow"></span>${off && choose ? `<span class="s m">${t("which.first")}</span>` : ""}${go(next, t("next"), true, off)}`;
     if (a.is === "out") return page("account", `<h1>${t("who.h")}</h1><p>${t(d.paired ? "who.again" : "who.p")}</p>${field("email", t("who.l"), 'type="email" autocomplete="email"')}<div>${button("do-code", t("who.b"), { main: true })}</div>`, foot(true));
     if (a.is === "code-sent") return page("account", `<h1>${t("code.h")}</h1><p>${t("code.p", { email: a.email })}</p>${field("code", t("code.l"), 'inputmode="numeric" autocomplete="one-time-code" maxlength="8"')}<div class="row">${button("do-login", t("code.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
     if (a.is === "no-club") return page("account", `<h1>${t("club.h")}</h1><p>${t("club.p")}</p>${field("name", t("club.l"), 'autocomplete="organization" maxlength="200"')}
@@ -64,7 +89,9 @@ const V = {
 <div class="row">${button("do-club", t("club.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
     if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting"));
     const clubs = a.clubs;
-    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}<div>${button("do-out", t("code.other"))}</div>`, foot(false));
+    const ask = asks();
+    const off = unsaid();
+    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}${ask ? which() : ""}<div>${button("do-out", t("code.other"))}</div>`, foot(off, ask && same !== null));
   },
 
   show: () => {
@@ -124,6 +151,7 @@ function where() {
   if (!Object.hasOwn(V, want)) return home;
   if (want === "day" && !d.paired) return "start";
   if ((want === "show" || want === "test") && !ready()) return "account";
+  if (want === "show" && unsaid()) return "account";
   if (want === "test" && !d.paired) return "show";
   return want;
 }
@@ -151,7 +179,21 @@ async function look() {
   if (d !== null && d.page !== null && !f.filled) Object.assign(f, { show: { ...d.page.show }, children: d.page.children, childAge: d.page.childAge, filled: true });
   if (d !== null && f.club === "") f.club = d.account.clubs[0]?.id ?? "";
   if (d !== null && where() === "show" && agreement === null) void agree();
+  if (d !== null && ready() && asks() && ["account", "show"].includes(where()) && sameFor !== sameKey()) await askSame();
   draw();
+}
+async function askSame() {
+  const key = sameKey();
+  same = null;
+  try {
+    const res = await fetch(`/same-day.json?club=${encodeURIComponent(f.club)}`, { signal: AbortSignal.timeout(12_000) });
+    if (!res.ok || key !== sameKey()) return;
+    same = await res.json();
+    sameFor = key;
+    f.event = sure();
+  } catch {
+    // Asked for again at the next look.
+  }
 }
 async function agree() {
   const lang = f.lang;
@@ -212,15 +254,17 @@ const CLICK = {
   },
   "do-out": async () => {
     f.filled = false;
-    f.club = f.code = "";
+    f.club = f.code = f.event = sameFor = "";
+    same = null;
     await act("out");
   },
   "do-refresh": () => act("refresh"),
   "do-club": () => act("club", { name: f.name, country: f.country, terms: f.terms }),
   "do-choose": async () => {
     const first = !d.page?.agreement || f.anew || d.other;
-    if (!(await act("choose", { club: f.club, show: f.show, children: f.children, childAge: f.childAge, anew: f.anew, ...(first ? { agreed: agreement.version } : {}) }))) return;
+    if (!(await act("choose", { club: f.club, show: f.show, children: f.children, childAge: f.childAge, anew: f.anew, event: first ? f.event : "", ...(first ? { agreed: agreement.version } : {}) }))) return;
     f.anew = f.agree = false;
+    sameFor = "";
     to(first ? "test" : "day");
   },
   "do-test": () => act("test"),
@@ -265,7 +309,8 @@ view.addEventListener("click", (e) => {
 });
 view.addEventListener("input", (e) => {
   const { id, type, value, checked } = e.target;
-  if (id.startsWith("show-")) f.show[id.slice(5)] = checked;
+  if (type === "radio") f.event = value;
+  else if (id.startsWith("show-")) f.show[id.slice(5)] = checked;
   else if (Object.hasOwn(f, id)) f[id] = type === "checkbox" ? checked : value;
   if (id === "lang") {
     agreement = null;
@@ -273,7 +318,8 @@ view.addEventListener("input", (e) => {
     setLang(f.lang);
   }
   // What is typed stays as it is typed: the page is drawn again only when something else changed.
-  if (type === "checkbox" || id === "lang") draw();
+  if (id === "club") void look();
+  if (type === "checkbox" || type === "radio" || id === "lang") draw();
   else drawn = d === null ? drawn : make();
 });
 view.addEventListener("keydown", (e) => {
