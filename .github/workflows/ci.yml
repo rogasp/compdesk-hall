@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Tests every push. On main it also builds the file maker's image (docs/file.md) and puts it in the
+# private registry, tagged with the commit. That is NOT a deploy: production takes an image only
+# when somebody does it by hand with Roger's go.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - name: The file maker's image starts with the limits of production, and makes a file
+        run: |
+          docker build -q -f Dockerfile.file -t file-maker .
+          sh tools/try-file-image.sh file-maker
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to ghcr.io with the workflow's own token
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push the file maker's image tagged with the commit
+        run: |
+          IMAGE=ghcr.io/rogasp/compdesk-file-maker:${GITHUB_SHA}
+          docker build -f Dockerfile.file \
+            --label org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY} \
+            --label org.opencontainers.image.revision=${GITHUB_SHA} \
+            --label org.opencontainers.image.licenses=GPL-3.0-or-later \
+            -t "$IMAGE" .
+          docker push "$IMAGE"
