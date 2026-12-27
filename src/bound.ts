@@ -2,7 +2,7 @@
 /**
  * Which competition this hall shows. JudoShiai can open any file, at any moment: a training
  * competition, last year's. What is open is compared with the one that was chosen, and as long as it
- * is another one nothing of it leaves this computer (S2.42).
+ * is another one nothing of it leaves this computer.
  */
 import { createHash } from "node:crypto";
 import type { Info, Snapshot } from "./follow.ts";

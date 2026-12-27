@@ -1,7 +1,7 @@
 # How it works
 
-Decisions are in CompDesk's own repository: ADR-0029 (results from an outside
-timer) and ADR-0030 (this program). This file describes how they are built.
+This is the paired mode: CompDesk runs the competition and the club's JudoTimer is used at
+the mats. The listening mode is in `follow.md`.
 
 ## The parts
 
@@ -54,7 +54,7 @@ timer would throw away a score that has begun.
   CompDesk keeps the first result if one of them is fought twice.
 - The match time is the one in the event's rule package.
 - The country is not sent to the timer.
-- JudoInfo and JudoWeight can connect but get nothing yet (S2.32).
+- JudoInfo and JudoWeight can connect but get nothing yet.
 - Anyone on the hall's network can connect as a timer, as with JudoShiai itself.
 
 ## JudoTimer, as tried (4.4.2 and the unreleased 4.5)

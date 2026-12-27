@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Everything the hall program must not lose, in one folder (ADR-0030, R7.5). `journal.jsonl` only
+ * Everything the hall program must not lose, in one folder. `journal.jsonl` only
  * grows: a line is on disk before the function that wrote it returns. The other files are replaced
  * whole, never half.
  */

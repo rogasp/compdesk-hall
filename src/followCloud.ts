@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Sends the followed competition to CompDesk (S2.38). Nothing waits in a queue: only the newest state
+ * Sends the followed competition to CompDesk. Nothing waits in a queue: only the newest state
  * matters, so each call lists every class with a digest and the cloud says what it lacks. That is
  * also how the two find each other again after a night without internet or a restart.
  * Nothing here may disturb the listening: a fault here ends as a word on the status page.

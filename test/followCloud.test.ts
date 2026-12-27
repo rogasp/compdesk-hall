@@ -16,7 +16,7 @@ import type { Label } from "../src/wire.ts";
 type Content = { class: number; name: string; athletes: { first: string; last: string; child: boolean }[]; matches: { winner: number | null; points: number; first: number | null }[] };
 type Body = { run: string; call: number; program: string; hall: { faults: { code: string }[] }; classes: { class: number; digest: string }[] | null; changed: { digest: string; content: Content }[] };
 
-/** Stands in for CompDesk: keeps what it is sent and says what it lacks, by the rules in S2.38. */
+/** Stands in for CompDesk: keeps what it is sent and says what it lacks. */
 class FakeCloud {
   readonly server: http.Server;
   readonly has = new Map<number, { digest: string; content: Content }>();

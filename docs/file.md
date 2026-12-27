@@ -6,8 +6,7 @@ other task: it keeps nothing, logs no names and never calls anybody. It has no
 sign-in, so it must only be reachable by the program that uses it (by default
 only on the same computer).
 
-The list and the answer are described in CompDesk's repo,
-`docs/research/s2.45-judoshiai-file.md`.
+The list is described in `src/file/list.ts`.
 
 ## Its image
 

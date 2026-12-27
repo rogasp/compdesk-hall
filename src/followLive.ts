@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The score on the mats, sent to CompDesk while it happens (S2.35). Only which match it is and how it
+ * The score on the mats, sent to CompDesk while it happens. Only which match it is and how it
  * stands: never a name. Only the newest matters, so nothing waits and nothing is sent again.
  */
 import { randomUUID } from "node:crypto";

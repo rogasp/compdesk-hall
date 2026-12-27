@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The strip for the stream (S2.41): one page per mat, for OBS on any computer in the hall. This is
+ * The strip for the stream: one page per mat, for OBS on any computer in the hall. This is
  * the only thing other computers can open. It can only be read, and it holds what the stream shows
  * and nothing more: names the way the organiser chose, club, category, score and clock.
  */

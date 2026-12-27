@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The listening mode put together (ADR-0031): finds the club's programs, listens, and hands all that
+ * The listening mode put together: finds the club's programs, listens, and hands all that
  * comes in to the core. It never binds the port JudoShiai uses and never says it is there.
  */
 import fs from "node:fs";

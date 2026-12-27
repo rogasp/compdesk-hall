@@ -15,7 +15,7 @@ type Json = Record<string, unknown>;
 const PEOPLE = Array.from({ length: 10 }, (_, i) => ({ last: `PROVNAMN${String(i)}`, first: i === 0 ? "Ada" : "Test", club: "Testbyns Judo", born: i === 0 ? 2015 : 2000 }));
 const OTHERS = PEOPLE.map((p, i) => ({ ...p, last: `ANNAN${String(i)}` }));
 
-/** CompDesk as an organiser meets it, by the same rules as in S2.42. */
+/** CompDesk as an organiser meets it. */
 class Cloud {
   calls: { what: string; body: Json; cookie: string }[] = [];
   classes = new Map<number, { digest: string; content: { name: string; childAge: number; athletes: { first: string; last: string }[]; matches: unknown[] } }>();

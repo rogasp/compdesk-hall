@@ -37,7 +37,7 @@ const sum = createHash("sha256").update(fs.readFileSync(node)).digest("hex");
 if (!sums.includes(`${sum}  ${name}`)) throw new Error(`${name}: wrong checksum`);
 
 // Our files, as they are in the repository.
-const FILES = /^(LICENSE|README\.md|package\.json|docs\/|src\/|vendor\/|tools\/exe\/)/;
+const FILES = /^(LICENSE|README(\.\w+)?\.md|package\.json|docs\/|src\/|vendor\/|tools\/exe\/)/;
 const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => FILES.test(f) && fs.existsSync(path.join(root, f)));
 const files = Object.fromEntries(tracked.sort().map((f) => [f, fs.readFileSync(path.join(root, f)).toString("base64")]));
 const args = [...(o.cloud === undefined ? [] : ["--cloud", o.cloud]), ...(o["allow-http"] ? ["--allow-http"] : [])];

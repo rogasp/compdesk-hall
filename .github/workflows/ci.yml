@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tests every push. On main it also builds the file maker's image (docs/file.md) and puts it in the
 # private registry, tagged with the commit. That is NOT a deploy: production takes an image only
-# when somebody does it by hand with Roger's go.
+# when the owner does it by hand.
 name: ci
 
 on:

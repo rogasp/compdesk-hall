@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The followed competition all the way to CompDesk (S2.38): the real JudoShiai, our program and a
+// The followed competition all the way to CompDesk: the real JudoShiai, our program and a
 // local cloud on PostgreSQL, each in its own container. Results come in as a JudoTimer sends them.
 // Usage: COMPDESK=../compdesk node e2e/followCloud.mjs [keep] [live]
 import { execFile } from "node:child_process";
@@ -87,7 +87,7 @@ try {
   say(`      program "${v.program}", ${v.classes.length} classes; mats ${JSON.stringify(v.mats.map((m) => [m.mat, m.next.length]))}`);
   ok("the next matches of both mats are there", v.mats.length === 2 && v.mats.every((m) => m.next.length > 0));
 
-  // The score while it happens (S2.35), from a real JudoTimer.
+  // The score while it happens, from a real JudoTimer.
   const t1 = lab.timer(1);
   await t1.start();
   await t1.window();
@@ -168,7 +168,7 @@ try {
   await lab.startMain();
   await same("JudoShiai is opened with the draw only", 30);
 
-  // Two whole classes (S2.39): the bracket says who meets whom, and the places come as in JudoShiai.
+  // Two whole classes: the bracket says who meets whom, and the places come as in JudoShiai.
   const klass = async (n) => (await cloud()).classes.find((c) => c.class === n);
   const CLASSES = [[1, 10001], [2, 10002]];
   for (const [, n] of CLASSES) {
