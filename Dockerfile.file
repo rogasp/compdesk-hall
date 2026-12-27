@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The file maker (docs/file.md), run beside CompDesk's cloud. It has no sign-in: give it no
+# address outside the network it shares with the cloud.
+#   docker build -f Dockerfile.file -t compdesk-file-maker .
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+WORKDIR /app
+COPY LICENSE README.md package.json ./
+COPY docs ./docs
+COPY src/file ./src/file
+COPY src/fileMain.ts ./src/
+USER node
+ENV HOST=0.0.0.0 PORT=4385
+CMD ["node", "src/fileMain.ts"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:4385/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
