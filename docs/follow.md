@@ -1,8 +1,7 @@
 # Listening mode
 
 JudoShiai runs the whole competition, as the club always does. This program only
-listens, and shows the score of each mat as a strip for the stream. Decision:
-ADR-0031 in CompDesk's own repository.
+listens, and shows the score of each mat as a strip for the stream.
 
 ```bash
 npm run follow
@@ -24,12 +23,12 @@ mode (`npm start`) works as before and shares none of its data folder.
 JudoShiai's password, if it has one, is typed on the page, or given in the
 variable `JUDOSHIAI_PASSWORD`. It is kept as plain text in `settings.json` in the
 data folder, readable by the same user only, because JudoShiai asks for it in
-plain text each time. Accepted by Roger, 2026-12-26.
+plain text each time.
 
 ## What it exposes
 
 **Port 4382 is open to everyone on the hall's network.** It has to be: the stream
-computer is another computer. There is no login. Accepted by Roger, 2026-12-26. It gives, for each mat:
+computer is another computer. There is no login. It gives, for each mat:
 
 - the names of the two athletes, their clubs, the category, the score, the clock
   and the winner. The same as anyone in the hall sees on the timer's display,

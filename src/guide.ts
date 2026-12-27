@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The guide: from a computer with JudoShiai to a published live page (S2.42), and the same choices
+ * The guide: from a computer with JudoShiai to a published live page, and the same choices
  * during the day. It does nothing that a person cannot do in CompDesk, and as that person: signed in
  * with a code by mail. The sign-in is kept in memory only and is gone when the program ends.
  * What it says is a code; the page has the words, in the person's language.

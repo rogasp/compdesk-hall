@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * What we know of a competition that JudoShiai runs (ADR-0031). JudoShiai is always right: nothing
+ * What we know of a competition that JudoShiai runs. JudoShiai is always right: nothing
  * here decides or changes anything. No network and no clock of its own: everything comes in through
  * `take`, with its time, so that the traffic of an error report can be played again (R7.13).
  */
@@ -70,10 +70,10 @@ type State = {
 };
 export type Snapshot = State;
 
-/** How children are named, everywhere outside this program (ADR-0031 section 7). */
+/** How children are named, everywhere outside this program. */
 export type Children = "first" | "full" | "none";
 /**
- * A child is under 13, or under the age the organiser chose (Roger 2026-12-26). JudoShiai knows only the year of birth, so one who turns 13
+ * A child is under 13, or under the age the organiser chose. JudoShiai knows only the year of birth, so one who turns 13
  * this year may still be 12 and counts as a child the whole year.
  */
 export const CHILD_AGE = 13;

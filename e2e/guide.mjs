@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The guide from a new club to a published page (S2.42), pressed in a real browser: the real
+// The guide from a new club to a published page, pressed in a real browser: the real
 // JudoShiai, our program, a local cloud and the live page. Then the day: another competition is
 // opened, the hall starts while it is open, the internet goes, and the page is closed.
 // Usage: COMPDESK=../compdesk node e2e/guide.mjs [keep]

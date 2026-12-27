@@ -1,121 +1,76 @@
-# CompDesk hall program
+# CompDesk Hall
 
-Lets a club run a competition in [CompDesk](https://compdesk.app) while it keeps
-the JudoTimer it already has installed. The program takes the place of the main
-JudoShiai program on the hall's network. JudoTimer finds it by itself, gets its
-mat's matches from CompDesk and gives the results back.
+**English** · [Svenska](README.sv.md) · [Suomi](README.fi.md)
 
-**Status: first part, for local trials only (CompDesk slice S2.30).** Not tried on
-Windows or in a real hall.
+Live scores from a judo competition that runs in [JudoShiai](https://judoshiai.sourceforge.io),
+without changing anything at the mats. Start the program on a computer in the hall. It finds JudoShiai
+and every JudoTimer by itself, and gives you a transparent scoreboard strip for each mat to put in OBS.
+It works without internet and without an account.
 
-It has a second, separate mode: **listening** (`npm run follow`, CompDesk slices S2.37
-and S2.41). There JudoShiai runs the competition as always, and this program only
-shows the score of each mat as a strip for the stream. It works without internet
-and without CompDesk. See `docs/follow.md`, also for what it exposes on the hall's
-network. The rest of this page is about the first mode.
+![The strip for one mat](docs/images/strip.png)
 
-It is not made by, or connected to, the JudoShiai project. It ships and changes
-none of their programs.
+**Alpha.** It has been tried with JudoShiai 4.4.2 on Windows and Linux, with up to two mats. It has
+not been tried in a full competition hall. Try it at a training first, and
+[tell us how it went](../../issues).
 
-## What it does
+> It is not made by, or connected to, the JudoShiai project. It ships and changes none of their
+> programs.
 
-- Is **paired once** with a code from CompDesk, for all the mats of one event.
-- Keeps every mat's matches **on disk**, and follows them without the internet:
-  the winner goes to the right next match.
-- Gives JudoTimer a **receipt only when the result is on disk**.
-- Sends each result to CompDesk, again and again until it is answered. CompDesk
-  works out the winner itself and takes each result once.
-- One timer per mat. A second computer for the same mat waits until the first
-  has gone.
-- Says which programs it cannot work with, by name, by the message format they
-  speak.
-- Shows it all on a simple page that only this computer can open. On a computer
-  without a screen, set `HALL_CODE` (at least 8 characters): then others on the
-  network can open it too, with that code.
-- `HALL_NET` (such as `192.168.1.0/24`) keeps it to the organiser's own network when
-  the computer is on another one as well.
+## Try it
 
-## With Docker
-
-`docker build -t compdesk-hall .` makes an image for ordinary computers and 64-bit
-ARM, such as a Raspberry Pi 4 or 5. It needs `--network host`, `HALL_CODE` and a
-volume at `/data`. CompDesk's `open/box` starts it together with the boards. Tried on
-emulated ARM with JudoShiai and JudoTimer 4.4.2, not on a real Raspberry Pi. With
-`restart: unless-stopped` it also comes back after it has ended itself.
-
-## Which JudoShiai
-
-| Version                                                | Message format | Tried with the real JudoTimer |
-| ------------------------------------------------------ | -------------- | ----------------------------- |
-| 4.3.1, 4.4, 4.4.1, 4.4.2 (newest release, 2026-12-21)  | 5              | 4.4.2                         |
-| 4.5, not released                                      | 7              | Yes                           |
-
-Other formats are refused with a clear message.
-
-## Start
-
-Needs Node 24 or later, and nothing else.
+You need [Node](https://nodejs.org) 24 or later, and a computer on the same network as JudoShiai. Any
+of JudoShiai 4.3.1 to 4.4.2 will do. There is nothing to install.
 
 ```bash
-npm start -- --cloud https://compdesk.app
+git clone https://github.com/rogasp/compdesk-hall.git
+cd compdesk-hall
+npm run follow
 ```
 
-Open <http://localhost:4380> and type the pairing code. Then start JudoTimer on
-each mat's computer, with its mat number set. The mat must be in JudoShiai mode
-in CompDesk.
+1. Open <http://localhost:4380>. It shows what it has found, and what to do about what it has not.
+2. In OBS, add a browser source for each mat: `http://<this computer>:4382/mat/1`, 1920 x 1080.
+3. Run the competition as usual.
 
-| Option                 | Meaning                                                             |
-| ---------------------- | ------------------------------------------------------------------- |
-| `--cloud <address>`    | CompDesk's address. Only `https`, except on this computer           |
-| `--data <folder>`      | Where everything is kept (`data`). One folder per competition       |
-| `--code <code>`        | Pair at the start, instead of on the page                           |
-| `--status-port <port>` | The page's port (4380)                                              |
-| `--allow-http`         | For closed tests only: a cloud without `https` on another computer  |
+No competition at hand? Open a test competition in JudoShiai and start JudoTimer on the same computer.
 
-Turn off the main JudoShiai program first: only one program per computer can
-have its network port (TCP 2310), and the timers would find two.
+## What it does to your competition
 
-**Do not delete the data folder during a competition.** It holds the results
-that have not been sent, and which matches are done.
+Nothing. It only listens to the timers, and asks JudoShiai questions that read. It never opens the
+`.shi` file and never sends a result. If it stops, the strip loses the score and the competition goes
+on. A timer waits for a listener that has stopped reading, so the program ends itself within seconds if
+it ever hangs.
 
-## When a result needs a person
+Athletes under 13, and those whose age is not known, are shown by first name only unless you choose
+otherwise. Port 4382 can be read by anyone on the hall's network. `docs/follow.md` says exactly what it
+shows, and what is stored.
 
-The page lists it under "Look at this":
+## How it fits together
 
-- **The score gives no winner** under the event's rules, for example a lead when
-  the match time was not up. The match leaves the mat's queue and nobody moves
-  on. CompDesk gets the score too, and refuses it with the same reason.
-- **conflict**: CompDesk already has another result for the match. The first one
-  stands.
+![JudoShiai runs three mats with JudoTimer. CompDesk Hall listens beside it](docs/images/judoshiai-runs.en.png)
 
-## Develop
+Every connection, with its port and how often it is used, is in [docs/network.md](docs/network.md).
 
-```bash
-npm test
-```
+## What is open, and what is not yet
 
-`docs/how-it-works.md` describes the parts. `node e2e/run.mjs` runs the whole chain
-with the real JudoTimer in about seven minutes: two mats, the internet gone, the
-program killed and started again. It needs Docker, `../compdesk` and an image with
-the real programs (`IMAGE`, `judoshiai-442` unless given). All ok on 2026-12-26 with
-4.4.2 and with 4.5.
+| Part | Now |
+| --- | --- |
+| The strip for the stream | Ready to try |
+| The page that finds faults, and the error report without names | Ready to try |
+| A live page for the audience, through CompDesk's cloud | Works in our tests. Not open yet |
+| CompDesk runs the competition and JudoTimer stays at the mats ([docs/paired.md](docs/paired.md)) | Works in our tests. Not open yet |
+| One file for Windows, without Node ([docs/windows.md](docs/windows.md)) | Can be built. Not signed, so Windows warns |
 
-The listening mode, with the real JudoShiai and two real JudoTimers in containers
-and made-up names:
+CompDesk's cloud is a service and is not open source. This program is, and the strip will never need
+the cloud.
 
-```bash
-node e2e/follow.mjs demo      # look at it: the matches play by themselves until Ctrl-C
-node e2e/follow.mjs compare   # the same competition with and without this program
-node e2e/faults.mjs           # causes the faults of docs/faults.md
-PLAYWRIGHT=<folder with playwright>/ node e2e/strip.mjs   # delay and pictures
-node e2e/more.mjs big         # or format7, or hang
-```
+## Help us
 
-`faults`, `strip` and `hang` need the image `hall-follow-tools`, which is
-`judoshiai-442` with `iptables`: `docker build -t hall-follow-tools - < e2e/Dockerfile.tools`.
+The most useful thing is to run it in a real hall and [say what happened](../../issues/new/choose), also
+when all went well. Translations, other versions of JudoShiai and real networks are next. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-GPL-3.0-or-later (`LICENSE`). `vendor/compdesk` holds unchanged source of
-CompDesk's open packages under MPL-2.0; see the README
-there. `vendor/fonts` holds Barlow Condensed and Inter under the SIL Open Font Licence.
+GPL-3.0-or-later (`LICENSE`). `vendor/compdesk` holds unchanged source of CompDesk's open packages under
+MPL-2.0; see the README there. `vendor/fonts` holds Barlow Condensed and Inter under the SIL Open Font
+Licence. JudoShiai, JudoTimer, JudoWeight, JudoJudogi and JudoInfo belong to the JudoShiai project.

@@ -1,4 +1,4 @@
-# The hall program as one file (S2.36)
+# The hall program as one file
 
 `CompDesk Hall.exe` is for the computer in the hall that runs Windows. Double-click it: a window
 with a few lines opens, and then the guide in the browser. Nothing else is installed.
@@ -10,8 +10,8 @@ with a few lines opens, and then the guide in the browser. Nothing else is insta
   `program` (this repository's source, which is what runs). Delete the folder to remove everything.
 - **Windows asks about the network** the first time, because the stream strip and the search for
   JudoTimer use the hall's network. Allow it on private networks.
-- **Windows warns about an unknown publisher.** The file is not signed (Q15 in CompDesk's open
-  questions). A computer that belongs to an employer or a school may refuse it altogether.
+- **Windows warns about an unknown publisher.** The file is not signed
+  yet. A computer that belongs to an employer or a school may refuse it altogether.
 
 ## Building it
 

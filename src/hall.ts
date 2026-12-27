@@ -119,7 +119,7 @@ export class Hall {
     if (stored === undefined) return only({ ...out, stop: "no-schedule" });
     const pkg = stored.package;
     if (pkg === null) return only(out);
-    // The first result of a match stands, as in the cloud (ADR-0029). One without a winner leaves
+    // The first result of a match stands, as in the cloud. One without a winner leaves
     // the match open for a later one that has.
     const won = new Map<string, { winner: "white" | "blue" }>();
     for (const r of this.results) if (r.verdict.ok && !won.has(r.matchId)) won.set(r.matchId, { winner: r.verdict.winner });
