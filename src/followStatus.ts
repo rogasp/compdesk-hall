@@ -3,10 +3,12 @@
 import http from "node:http";
 import { FAULTS } from "./faults.ts";
 import { door, type Door } from "./door.ts";
-import fs from "node:fs";
 import { Guide } from "./guide.ts";
 import type { Listening, Step } from "./listening.ts";
 import { hallOnly } from "./hallNet.ts";
+import type { Looks } from "./looks.ts";
+import { MAX_BYTES, Wrong } from "./page/template.js";
+import { files, PAGE_FONTS, sendFile, TEMPLATE_FONTS } from "./pageFiles.ts";
 
 export type StripInfo = { port: number; ok: boolean; addresses: string[]; watching: Map<number, number> };
 
@@ -36,28 +38,26 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
 }
 export type FollowStatus = ReturnType<typeof followStatusOf>;
 
-/** Both pages are drawn in the browser, from what the program knows and in the person's language. */
-const html = (script: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title><link rel="stylesheet" href="/guide.css"><body><main id="view"></main><script type="module" src="/${script}"></script></body></html>`;
-const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'" };
-const FONTS = ["barlow-condensed-latin-700", "barlow-condensed-latin-ext-700", "inter-latin-500", "inter-latin-ext-500", "inter-latin-600", "inter-latin-ext-600"];
-const PAGE_FILES: Record<string, readonly [type: string, file: string]> = {
-  "/guide.js": ["text/javascript; charset=utf-8", "page/guide.js"],
-  "/common.js": ["text/javascript; charset=utf-8", "page/common.js"],
-  "/details.js": ["text/javascript; charset=utf-8", "page/details.js"],
-  "/guideTexts.js": ["text/javascript; charset=utf-8", "page/guideTexts.js"],
-  "/guide.css": ["text/css; charset=utf-8", "page/guide.css"],
-  ...Object.fromEntries(FONTS.map((f) => [`/${f}.woff2`, ["font/woff2", `../vendor/fonts/${f}-normal.woff2`] as const])),
-};
-function read(req: http.IncomingMessage, then: (body: string) => void): void {
-  let body = "";
+/** The pages are drawn in the browser, from what the program knows and in the person's language. */
+const html = (script: string, ...styles: string[]) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title>${["guide.css", ...styles].map((s) => `<link rel="stylesheet" href="/${s}">`).join("")}<body><main id="view"></main><script type="module" src="/${script}"></script></body></html>`;
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'";
+const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": CSP };
+/** The club's own pictures are in the template itself. */
+const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": `${CSP}; img-src 'self' data:` };
+const PAGE_FILES = { ...files("guide.js", "common.js", "details.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
+/** The whole body, or nothing when it is too long. Put together before it is read: a letter can be cut between two parts. */
+function read(req: http.IncomingMessage, then: (body: string) => void, max = 4000): void {
+  const parts: Buffer[] = [];
+  let size = 0;
   req.on("data", (d: Buffer) => {
-    body += d.toString();
-    if (body.length > 4000) req.destroy();
+    size += d.length;
+    if (size > max) return void req.destroy();
+    parts.push(d);
   });
-  req.on("end", () => then(body));
+  req.on("end", () => then(Buffer.concat(parts).toString()));
 }
 
-export function followStatusServer(hall: Listening, strip: () => StripInfo, guard: Door = door(undefined)): http.Server {
+export function followStatusServer(hall: Listening, strip: () => StripInfo, guard: Door = door(undefined), looks: Looks | null = null): http.Server {
   const guide = hall.cloud === null ? null : new Guide(hall);
   const send = (res: http.ServerResponse, code: number, type: string, body: string, extra = {}) =>
     void res.writeHead(code, {
@@ -80,6 +80,42 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       const typed = f.get("password") ?? "";
       return { said: hall.change((f.get("judoshiai") ?? "").trim(), f.has("clear") ? "" : typed === "" ? null : typed, f.get("timers") ?? "") };
     },
+  };
+  /** The mats JudoShiai has, and those that have a timer or a choice. At home, before anything is found, the first. */
+  const looksNow = (l: Looks, s: StripInfo) => {
+    const { mats, paused } = l.chosen;
+    const all = new Set([1, ...Array.from({ length: Math.min(50, hall.core.state.info.mats) }, (_, i) => i + 1), ...hall.core.mats, ...Object.keys(mats).map(Number)]);
+    return {
+      own: l.own,
+      mats: [...all].sort((a, b) => a - b).map((mat) => ({ mat, look: l.text(mats[String(mat)] ?? "") === null ? "standard" : mats[String(mat)], paused: paused.includes(mat), watching: s.watching.get(mat) ?? 0 })),
+      strip: { port: s.port, addresses: s.addresses },
+    };
+  };
+  type Changed = { error?: string; place?: string; id?: string };
+  const lookActions = (l: Looks): Partial<Record<string, (body: string) => Changed>> => {
+    const doing = (mat: (x: Record<string, unknown>) => number, run: (x: Record<string, unknown>) => Changed | void) => (body: string): Changed => {
+      let x: unknown;
+      try {
+        x = JSON.parse(body);
+      } catch {
+        return { error: "not-a-template" };
+      }
+      if (typeof x !== "object" || x === null) return { error: "not-a-template" };
+      try {
+        const said = run(x as Record<string, unknown>) ?? {};
+        hall.log.write("look", mat(x as Record<string, unknown>));
+        return said;
+      } catch (e) {
+        return e instanceof Wrong ? { error: e.code, place: e.place } : { error: "disk" };
+      }
+    };
+    const ofMat = (x: Record<string, unknown>) => Number(x["mat"]);
+    return {
+      "/look/save": doing(() => 0, (x) => ({ id: l.save(typeof x["id"] === "string" ? x["id"] : null, x["template"]) })),
+      "/look/remove": doing(() => 0, (x) => l.remove(String(x["id"]))),
+      "/look/use": doing(ofMat, (x) => l.use(ofMat(x), String(x["id"]))),
+      "/look/pause": doing(ofMat, (x) => l.pause(ofMat(x), x["on"] === true)),
+    };
   };
   return hallOnly(http.createServer((req, res) => {
     if (!guard.opens(req, res)) return;
@@ -105,8 +141,15 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
         }
       }
       if (url === "/faults.json") return send(res, 200, "application/json", JSON.stringify(FAULTS));
-      const file = Object.hasOwn(PAGE_FILES, url) ? PAGE_FILES[url] : undefined;
-      if (file !== undefined) return void res.writeHead(200, { "content-type": file[0], "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(fs.readFileSync(new URL(file[1], import.meta.url)));
+      if (sendFile(res, PAGE_FILES, url, { "cache-control": "no-store", "x-content-type-options": "nosniff" })) return;
+      if (looks !== null) {
+        if (url === "/look") return send(res, 200, "text/html; charset=utf-8", html("look.js", "stage.css", "look.css"), LOOK_HEAD);
+        if (url === "/looks.json") return send(res, 200, "application/json", JSON.stringify(looksNow(looks, seen)));
+        if (url === "/look/file.json") {
+          const text = looks.text(new URLSearchParams((req.url ?? "").split("?")[1]).get("id") ?? "");
+          return text === null ? send(res, 404, "text/plain", "not found") : send(res, 200, "application/json", text);
+        }
+      }
       const s = followStatusOf(hall, seen);
       if (req.url === "/status.json") return send(res, 200, "application/json", JSON.stringify(s));
       if (url === "/details" || url === "/") return send(res, 200, "text/html; charset=utf-8", html("details.js"), PAGE_HEAD);
@@ -124,6 +167,12 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
         if (typeof x !== "object" || x === null) return send(res, 400, "text/plain", "not understood");
         void guide.do(what, x as Record<string, unknown>).then((error) => send(res, 200, "application/json", JSON.stringify({ error })));
       });
+    }
+    const change = looks === null || req.method !== "POST" ? undefined : lookActions(looks)[req.url ?? ""];
+    if (change !== undefined) {
+      if (req.headers.origin !== `http://${req.headers.host ?? ""}`) return send(res, 403, "text/plain", "wrong page");
+      // A template is sent with its name in it, and the signs that JSON must escape take more room.
+      return read(req, (body) => send(res, 200, "application/json", JSON.stringify(change(body))), req.url === "/look/save" ? MAX_BYTES * 1.5 : undefined);
     }
     const action = req.method === "POST" ? actions[req.url ?? ""] : undefined;
     if (action === undefined) return send(res, 404, "text/plain", "not found");

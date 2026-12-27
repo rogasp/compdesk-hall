@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shows one mat's strip. ?lang=sv|en|de|fr|es (the browser's language unless given), ?preview for a
 // background. When nothing is heard from the hall program the score is taken away at once.
-const WORDS = {
-  en: { mat: "Mat", next: "Next match", winner: "Winner", white: "White", blue: "Blue", now: "In progress", score: "Score at full time", rest: "Rest time" },
-  sv: { mat: "Matta", next: "Nästa match", winner: "Vinnare", white: "Vit", blue: "Blå", now: "Pågår", score: "Poäng vid full tid", rest: "Vilotid" },
-  de: { mat: "Matte", next: "Nächster Kampf", winner: "Sieger", white: "Weiß", blue: "Blau", now: "Läuft", score: "Wertung bei Kampfende", rest: "Ruhezeit" },
-  fr: { mat: "Tapis", next: "Combat suivant", winner: "Vainqueur", white: "Blanc", blue: "Bleu", now: "En cours", score: "Score à la fin du temps", rest: "Temps de repos" },
-  es: { mat: "Tatami", next: "Siguiente combate", winner: "Ganador", white: "Blanco", blue: "Azul", now: "En curso", score: "Puntuación al final", rest: "Tiempo de descanso" },
-};
-const HOW = { ippon: "Ippon", "hansoku-make": "Hansoku-make", "golden-score": "Golden score", hantei: "Hantei" };
+import { fit, sceneOf, Stage } from "/stage.js";
+import { HOW, time, WORDS } from "/words.js";
+
 const SILENT_MS = 2500;
 const query = new URLSearchParams(location.search);
 const lang = (query.get("lang") ?? navigator.language).slice(0, 2);
@@ -25,7 +20,6 @@ const el = (spec, ...children) => {
   e.append(...children.filter((c) => c !== null));
   return e;
 };
-const time = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const set = (e, text) => {
   if (e.textContent !== text) e.textContent = text;
 };
@@ -92,7 +86,7 @@ function win(v) {
 }
 
 /** Draws again only what is another picture; numbers change in place. */
-function draw(v) {
+function plain(v) {
   const key = JSON.stringify([v.phase, v.category, v.first, v.second, v.winner, v.method, v.yuko, v.side]);
   if (key !== drawn) {
     drawn = key;
@@ -104,6 +98,65 @@ function draw(v) {
   }
   fill(v);
 }
+
+/** The template this mat has, once it is here. */
+let stage = null;
+let template = null;
+let asked = "";
+let askAgain = 0;
+let broken = "";
+let scene = null;
+async function ask(key) {
+  asked = key;
+  try {
+    const res = await fetch(`/look/${key}.json`);
+    if (!res.ok) throw new Error(String(res.status));
+    template = { key, ...(await res.json()) };
+  } catch {
+    // Asked for again with the next that comes, and until then the plain strip.
+    if (asked === key) asked = "";
+    askAgain = performance.now() + 3000;
+    broken = key;
+  }
+  if (performance.now() - heard > SILENT_MS) lost();
+  else draw(last);
+}
+function leave() {
+  stage?.remove();
+  stage = null;
+  scene = null;
+}
+function draw(v) {
+  const key = v.look;
+  if (key !== undefined && template?.key !== key && asked !== key && performance.now() > askAgain) void ask(key);
+  // Not here yet: what was drawn before stays for that moment.
+  if (key !== undefined && template?.key !== key && broken !== key) return;
+  if (key === undefined || template?.key !== key || broken === `drawn ${key}`) {
+    leave();
+    return plain(v);
+  }
+  try {
+    const next = sceneOf(v);
+    if (stage === null || scene !== `${key} ${next} ${v.side ?? ""}`) {
+      if (stage === null) {
+        plain({ phase: "none" });
+        stage = new Stage(document.body, { lang, mat });
+        stage.scale(fit(innerWidth));
+      }
+      scene = `${key} ${next} ${v.side ?? ""}`;
+      stage.draw(template, next, v, true);
+    } else stage.update(v);
+  } catch (e) {
+    console.error(e);
+    broken = `drawn ${key}`;
+    draw(v);
+  }
+}
+addEventListener("resize", () => stage?.scale(fit(innerWidth)));
+(function move() {
+  stage?.move();
+  requestAnimationFrame(move);
+})();
 
 let last = { phase: "none" };
 let heard = 0;
@@ -118,7 +171,12 @@ source.addEventListener("beat", () => {
   heard = performance.now();
   draw(last);
 });
-const lost = () => draw(last.phase === "live" || last.phase === "lost" ? { phase: "lost", category: last.category, first: last.first, second: last.second } : { phase: "none" });
+const lost = () => {
+  // A pause says nothing that can be old.
+  if (last.phase === "pause") return;
+  const look = last.look === undefined ? {} : { look: last.look };
+  draw(last.phase === "live" || last.phase === "lost" ? { phase: "lost", category: last.category, first: last.first, second: last.second, ...look } : { phase: "none", ...look });
+};
 source.onerror = lost;
 setInterval(() => {
   if (performance.now() - heard > SILENT_MS) lost();

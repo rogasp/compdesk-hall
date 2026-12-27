@@ -27,7 +27,7 @@ plain text each time.
 
 ## What it exposes
 
-**Port 4382 is open to everyone on the hall's network.** It has to be: the stream
+**Port 4382 is open to everyone on the hall's network.** It also gives the template and pictures a mat uses now. It has to be: the stream
 computer is another computer. There is no login. It gives, for each mat:
 
 - the names of the two athletes, their clubs, the category, the score, the clock
@@ -102,6 +102,8 @@ The pairing is kept in `follow-pairing.json` in the data folder, readable by the
 
 ## The strip
 
+How it looks can be changed for each mat: see [looks.md](looks.md).
+
 One address per mat, for a browser source in OBS, 1920 × 1080:
 `http://<this computer>:4382/mat/1`. Add `?lang=sv` (`en`, `de`, `fr`, `es`) for the
 language, and `?preview` for a background when it is looked at in a normal browser.
@@ -119,7 +121,7 @@ What the timer does not tell, and what is done instead:
   match is over. Two waza-ari are one ippon in the timer.
 - **Who holds**: only when the table has chosen a side. Until then the seconds are
   shown without a frame.
-- **The round, and flags**: not on the strip. JudoShiai's countries are free text.
+- **The round, and flags**: not on the strip. A template can show the country as text, the way JudoShiai has it.
 
 ## What it does on the network
 

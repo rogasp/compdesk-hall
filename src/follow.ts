@@ -83,7 +83,7 @@ export const shownName = (p: { first: string; last: string }, child: boolean, ch
   !child || children === "full" ? { first: p.first.trim(), last: p.last.trim() } : { first: children === "first" ? p.first.trim() : "", last: "" };
 
 type Method = "ippon" | "hansoku-make" | "score" | "golden-score" | "hantei";
-export type Side = { name: string | null; club: string };
+export type Side = { name: string | null; club: string; country: string };
 export type StripView =
   | { phase: "none" }
   | { phase: "lost" | "next"; category: string; first: Side; second: Side }
@@ -318,7 +318,7 @@ export class Follow {
     const child = known.length === 0 || known.some((a) => isChild(a.born, year, this.childAge));
     const shown = shownName(known[0] ?? p, child, this.children);
     const name = `${shown.first} ${shown.last}`.trim();
-    return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club) };
+    return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club), country: known[0]?.country ?? p.country };
   }
 
   /** The timer has room for only the start of the category's name. */

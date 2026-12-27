@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   What a template is drawn with, and the fonts it can choose. A font is fetched only when it is used. */
+.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; font-family: Inter, system-ui, sans-serif; }
+.stage > * { position: absolute; }
+.stage > [class^="in-"] { inset: 0; pointer-events: none; }
+.st-o { position: absolute; display: flex; flex-direction: column; justify-content: center; white-space: pre; line-height: 1.15; }
+.st-o.st-clip { overflow: hidden; }
+/* Every name begins with st-: the strip and the guide have styles of their own beside this one.
+   Room above and below, so that rings and dots over capitals are whole. */
+.st-o .st-line { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; padding-block: .35em; margin-block: -.35em; }
+.st-o .st-cap { font: 600 11px/1.5 Inter, system-ui, sans-serif; opacity: .75; }
+.st-o img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .7s, transform .7s; }
+.st-o .st-tick { position: absolute; top: 0; height: 100%; display: flex; align-items: center; will-change: transform; font-variant-numeric: tabular-nums; }
+.st-o.st-cards { flex-direction: row; }
+.st-o.st-cards > div { height: 100%; background: #f5cc2e; }
+.st-o.st-cards > .st-red { background: #d42a2a; }
+.st-o .st-missing { position: absolute; inset: 0; display: grid; place-items: center; border: 4px dashed #fff9; background: #0006; color: #fff; font: 600 26px Inter, system-ui, sans-serif; white-space: normal; text-align: center; }
+.st-o .st-falls { position: absolute; top: 0; border-radius: 9px; animation: falls 3s linear infinite; }
+.in-up { animation: in-up .55s cubic-bezier(.2, .9, .25, 1) both; }
+.in-left { animation: in-left .6s cubic-bezier(.2, .9, .25, 1) both; }
+.in-right { animation: in-right .6s cubic-bezier(.2, .9, .25, 1) both; }
+.in-fade { animation: in-fade .6s both; }
+.in-pop { animation: in-pop .6s cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes in-up { from { transform: translateY(40%); opacity: 0; } }
+@keyframes in-left { from { transform: translateX(-100%); } }
+@keyframes in-right { from { transform: translateX(100%); } }
+@keyframes in-fade { from { opacity: 0; } }
+@keyframes in-pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.05); opacity: 1; } }
+@keyframes falls { from { transform: translateY(-120px) rotate(0); } to { transform: translateY(1200px) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage > [class^="in-"] { animation: none; }
+  .st-o .st-falls { display: none; }
+  .st-o img { transition: none; }
+}
+@font-face { font-family: "Archivo"; font-weight: 500; src: url("/archivo-latin-ext-500.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Archivo"; font-weight: 500; src: url("/archivo-latin-500.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Archivo"; font-weight: 700; src: url("/archivo-latin-ext-700.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Archivo"; font-weight: 700; src: url("/archivo-latin-700.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Archivo"; font-weight: 900; src: url("/archivo-latin-ext-900.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Archivo"; font-weight: 900; src: url("/archivo-latin-900.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Anton"; font-weight: 400; src: url("/anton-latin-ext-400.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Anton"; font-weight: 400; src: url("/anton-latin-400.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Oswald"; font-weight: 500; src: url("/oswald-latin-ext-500.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Oswald"; font-weight: 500; src: url("/oswald-latin-500.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Oswald"; font-weight: 700; src: url("/oswald-latin-ext-700.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Oswald"; font-weight: 700; src: url("/oswald-latin-700.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 700; src: url("/big-shoulders-display-latin-ext-700.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 700; src: url("/big-shoulders-display-latin-700.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 900; src: url("/big-shoulders-display-latin-ext-900.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 900; src: url("/big-shoulders-display-latin-900.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }

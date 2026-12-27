@@ -144,7 +144,7 @@ test("it asks which competition it is, and takes the one with the entries", asyn
   assert.deepEqual((await same()).map((e) => e.id), ["old"]);
   assert.ok(x.cloud.calls.some((c) => c.what === "GET /tenants/c1/same-day-events"));
   assert.equal(await x.choose({ event: "drawn" }), "has-draws");
-  assert.equal(x.h.pairedTo, null);
+  assert.equal(x.h.pairedTo?.eventId, undefined);
   assert.equal(await x.choose({ event: "old" }), null);
   assert.equal(x.h.pairedTo?.eventId, "old");
   assert.equal(x.cloud.events.length, 0);

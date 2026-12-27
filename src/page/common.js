@@ -35,6 +35,26 @@ export const ICON = {
 };
 export const check = (icon, title, right = "", under = "") => `<div class="check is-${icon}">${ICON[icon]()}<b>${title}</b><span class="s m right">${right}</span>${under === "" ? "" : `<span class="s m under">${under}</span>`}</div>`;
 
+/** A question on top of the page. True only when the person says yes; Escape and a press outside are no. */
+export function ask(title, body, yes, danger = false) {
+  const from = document.activeElement?.id ?? "";
+  const box = document.createElement("dialog");
+  box.setAttribute("aria-labelledby", "ask-title");
+  box.setAttribute("aria-describedby", "ask-text");
+  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${title}</h2><p id="ask-text">${body}</p><div class="row"><button class="b" id="ask-no" value="no" autofocus>${t("ask.no")}</button><button class="b ${danger ? "danger" : "p"}" id="ask-yes" value="yes">${yes}</button></div></form>`;
+  document.body.append(box);
+  box.addEventListener("click", (e) => e.target === box && box.close("no"));
+  box.showModal();
+  return new Promise((done) =>
+    box.addEventListener("close", () => {
+      box.remove();
+      // The button may have been drawn again meanwhile.
+      if (from !== "") document.getElementById(from)?.focus({ preventScroll: true });
+      done(box.returnValue === "yes");
+    }),
+  );
+}
+
 /**
  * Makes what stands on the page like `html` and touches only what differs, so that where the person
  * has scrolled to, what is marked and which button is chosen all stay. Not for fields to type in.

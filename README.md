@@ -72,5 +72,5 @@ when all went well. Translations, other versions of JudoShiai and real networks 
 ## Licence
 
 GPL-3.0-or-later (`LICENSE`). `vendor/compdesk` holds unchanged source of CompDesk's open packages under
-MPL-2.0; see the README there. `vendor/fonts` holds Barlow Condensed and Inter under the SIL Open Font
+MPL-2.0; see the README there. `vendor/fonts` holds Barlow Condensed, Inter, Archivo, Anton, Oswald and Big Shoulders Display under the SIL Open Font
 Licence. JudoShiai, JudoTimer, JudoWeight, JudoJudogi and JudoInfo belong to the JudoShiai project.

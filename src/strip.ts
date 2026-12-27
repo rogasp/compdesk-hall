@@ -2,33 +2,27 @@
 /**
  * The strip for the stream: one page per mat, for OBS on any computer in the hall. This is
  * the only thing other computers can open. It can only be read, and it holds what the stream shows
- * and nothing more: names the way the organiser chose, club, category, score and clock.
+ * and nothing more: names the way the organiser chose, club, country, category, score and clock, and
+ * the template it is drawn with.
  */
-import fs from "node:fs";
 import http from "node:http";
 import type { StripView } from "./follow.ts";
 import { hallOnly } from "./hallNet.ts";
+import type { Looks } from "./looks.ts";
+import { files, PAGE_FONTS, sendFile, TEMPLATE_FONTS } from "./pageFiles.ts";
 
 const BEAT_MS = 1_000;
 const MAX_PAGES = 64;
 /** A page that has stopped reading is let go; it asks again by itself. */
 const MAX_WAITING = 64 * 1024;
 
-const at = (name: string) => new URL(name, import.meta.url);
-const FILES: Record<string, { type: string; file: URL }> = {
-  "/strip.js": { type: "text/javascript; charset=utf-8", file: at("page/strip.js") },
-  "/strip.css": { type: "text/css; charset=utf-8", file: at("page/strip.css") },
-  ...Object.fromEntries(
-    ["barlow-condensed-latin-700", "barlow-condensed-latin-ext-700", "inter-latin-500", "inter-latin-ext-500", "inter-latin-600", "inter-latin-ext-600"]
-      .map((f) => [`/${f}.woff2`, { type: "font/woff2", file: at(`../vendor/fonts/${f}-normal.woff2`) }]),
-  ),
-};
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>CompDesk stream strip</title><link rel="stylesheet" href="/strip.css"><body><script type="module" src="/strip.js"></script></body></html>`;
+const FILES = { ...files("strip.js", "strip.css", "stage.js", "stage.css", "template.js", "words.js"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
+const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>CompDesk stream strip</title><link rel="stylesheet" href="/strip.css"><link rel="stylesheet" href="/stage.css"><body><script type="module" src="/strip.js"></script></body></html>`;
 const HEAD = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'self'",
 };
 /** An address in the hall. A web site elsewhere must not reach this through a name that points here. */
 const HALL_NAME = /^(localhost|[a-z0-9-]+|[a-z0-9-]+\.(local|lan|home|internal)|\d{1,3}(\.\d{1,3}){3})$/i;
@@ -40,8 +34,11 @@ export class Strip {
   private readonly view: (mat: number) => StripView;
   private readonly timer: NodeJS.Timeout;
 
-  constructor(view: (mat: number) => StripView) {
+  private readonly looks: Looks | null;
+
+  constructor(view: (mat: number) => StripView, looks: Looks | null = null) {
     this.view = view;
+    this.looks = looks;
     this.server = hallOnly(http.createServer((req, res) => this.answer(req, res)));
     this.server.maxConnections = MAX_PAGES * 2;
     this.timer = setInterval(() => this.beat(), BEAT_MS);
@@ -63,10 +60,16 @@ export class Strip {
     return n;
   }
 
+  /** What the page shows, and which template it is drawn with. */
+  private text(mat: number): string {
+    const l = this.looks?.of(mat);
+    const view = l?.paused === true ? { phase: "pause" } : this.view(mat);
+    return JSON.stringify(l?.look == null ? view : { ...view, look: l.look });
+  }
   /** Something may have changed: sends it at once if it did. */
   update(): void {
     for (const mat of new Set(this.pages.values())) {
-      const text = JSON.stringify(this.view(mat));
+      const text = this.text(mat);
       if (this.shown.get(mat) === text) continue;
       this.shown.set(mat, text);
       for (const [page, m] of this.pages) if (m === mat) this.send(page, `data: ${text}\n\n`);
@@ -86,8 +89,10 @@ export class Strip {
     if (!HALL_NAME.test((req.headers.host ?? "").replace(/:\d+$/, ""))) return no(403, "only in the hall");
     if (req.method !== "GET") return no(405, "read only");
     const url = (req.url ?? "/").split("?")[0] ?? "/";
-    const file = Object.hasOwn(FILES, url) ? FILES[url] : undefined;
-    if (file !== undefined) return void res.writeHead(200, { ...HEAD, "content-type": file.type }).end(fs.readFileSync(file.file));
+    if (sendFile(res, FILES, url, HEAD)) return;
+    const key = /^\/look\/([0-9a-f]{16})\.json$/.exec(url)?.[1];
+    const look = key === undefined ? null : (this.looks?.shown(key) ?? null);
+    if (look !== null) return void res.writeHead(200, { ...HEAD, "content-type": "application/json" }).end(look);
     const m = /^\/mat\/([1-9]\d?)(\/live)?$/.exec(url);
     if (m === null) return no(404, "not found");
     if (m[2] === undefined) return void res.writeHead(200, { ...HEAD, "content-type": "text/html; charset=utf-8" }).end(PAGE);
@@ -97,7 +102,7 @@ export class Strip {
     req.socket.setNoDelay(true);
     // The pages that are already open get the same first, so that "shown" is true for all of them.
     this.update();
-    const text = JSON.stringify(this.view(mat));
+    const text = this.text(mat);
     this.shown.set(mat, text);
     this.pages.set(res, mat);
     res.on("close", () => this.pages.delete(res));

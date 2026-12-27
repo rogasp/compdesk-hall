@@ -6,6 +6,7 @@ import { door } from "./door.ts";
 import { myAddresses } from "./hallNet.ts";
 import { followStatusServer } from "./followStatus.ts";
 import { Listening } from "./listening.ts";
+import { Looks } from "./looks.ts";
 import { Strip } from "./strip.ts";
 import { watch } from "./watchdog.ts";
 
@@ -24,14 +25,15 @@ if (o.children !== "first" && o.children !== "full" && o.children !== "none") th
 const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 const hall = new Listening({ data: o.data, children: o.children, version, password: process.env["JUDOSHIAI_PASSWORD"], cloud: o.cloud, allowHttp: o["allow-http"], internet: ["1.1.1.1:443", "8.8.8.8:443"] });
 
-const strip = new Strip((mat) => hall.view(mat));
-hall.onChange = () => strip.update();
+const looks = new Looks(o.data);
+const strip = new Strip((mat) => hall.view(mat), looks);
+hall.onChange = looks.onChange = () => strip.update();
 const port = Number(o["strip-port"]);
 const stripOk = await strip.listen(port).then(() => true, () => false);
 if (!stripOk) hall.log.write("STRIP-1", 0, {}, "fault");
 
 const guard = door(process.env["HALL_CODE"]);
-const status = followStatusServer(hall, () => ({ port, ok: stripOk, addresses: myAddresses(), watching: strip.watching }), guard);
+const status = followStatusServer(hall, () => ({ port, ok: stripOk, addresses: myAddresses(), watching: strip.watching }), guard, looks);
 await new Promise<void>((done, fail) => status.once("error", fail).listen(Number(o["status-port"]), guard.host, done));
 const unwatch = watch();
 // The last thing written here: a console window can hold a program that writes to it.

@@ -102,7 +102,7 @@ test("the strip goes from the next match to the score and the winner", () => {
   h.label(matchLabel("Trial A", ADULT, CHILD));
   h.label({ is: "names-up" });
   // A child under 13 has no surname on the stream.
-  assert.deepEqual(h.view(), { phase: "next", category: "Trial A8", first: { name: "Örjan PROVNAMN", club: "Testbyns Judo" }, second: { name: "Ada", club: "Exempel JK" } });
+  assert.deepEqual(h.view(), { phase: "next", category: "Trial A8", first: { name: "Örjan PROVNAMN", club: "Testbyns Judo", country: "SWE" }, second: { name: "Ada", club: "Exempel JK", country: "SWE" } });
   h.start();
   h.label({ is: "points", first: [0, 1, 0, 0], second: [0, 0, 1, 1] });
   h.label({ is: "holding", on: true, side: 2 });

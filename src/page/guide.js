@@ -3,7 +3,7 @@
  * The guide's page. It asks the hall program how things are once a second and draws it. Everything
  * that came from outside goes through esc(). No framework and no build step.
  */
-import { ICON, check, esc, fault, knowFaults, lang, setLang, t } from "/common.js";
+import { ICON, ask, check, esc, fault, knowFaults, lang, setLang, t } from "/common.js";
 import { LANGS, FAULTS } from "/guideTexts.js";
 
 const view = document.getElementById("view");
@@ -89,9 +89,9 @@ const V = {
 <div class="row">${button("do-club", t("club.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
     if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting"));
     const clubs = a.clubs;
-    const ask = asks();
+    const asking = asks();
     const off = unsaid();
-    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}${ask ? which() : ""}<div>${button("do-out", t("code.other"))}</div>`, foot(off, ask && same !== null));
+    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}${asking ? which() : ""}<div>${button("do-out", t("code.other"))}</div>`, foot(off, asking && same !== null));
   },
 
   show: () => {
@@ -136,7 +136,7 @@ ${done && p !== null ? `<section class="card"><h2>${t("t.page")}</h2>${p.url ===
     return page(null, `<div class="row"><h1 class="grow">${esc(name)}</h1><span class="pill ${pill[0]}">${t(`pill.${pill[1]}`)}</span></div>${note}
 <div>${check(d.other || down ? "bad" : "ok", "JudoShiai", d.other ? t("other.short") : down ? "" : t("done", p))}${d.mats.map(mat).join("")}${check(d.open && !d.other && !offline && !ended && !down ? "ok" : "wait", t("page"), d.open ? (at === "" ? "" : t("updated", { at })) : t("pill.closed"), d.url === null || !d.open ? "" : `<a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.url)}</a>`)}</div>
 ${f.streams ? `<section class="card"><h2>${t("streams")}</h2><p class="s m">${t("streams.p")}</p>${d.streams.map((u) => `<p><code>${esc(u)}</code></p>`).join("")}</section>` : ""}`,
-    `${button("change", t("change"), { off: d.other })}${button("streams", t("streams"))}<span class="grow"></span>${d.open ? button("do-close", t("close")) : `${go("test", t("t.short"))}${button("do-open", t("open"), { main: true, off: d.other })}`}`);
+    `${button("change", t("change"), { off: d.other })}${button("streams", t("streams"))}<a class="b" href="/look">${t("look.link")}</a><span class="grow"></span>${d.open ? button("do-close", t("close")) : `${go("test", t("t.short"))}${button("do-open", t("open"), { main: true, off: d.other })}`}`);
   },
 };
 function countries() {
@@ -217,25 +217,6 @@ async function act(what, body = {}) {
   await look();
   if (error === "agreement-changed") agreement = null, (f.agree = false);
   return error === null;
-}
-/** A question on top of the page. True only when the person says yes; Escape and a press outside are no. */
-function ask(title, body, yes, danger = false) {
-  const from = document.activeElement?.id ?? "";
-  const box = document.createElement("dialog");
-  box.setAttribute("aria-labelledby", "ask-title");
-  box.setAttribute("aria-describedby", "ask-text");
-  box.innerHTML = `<form method="dialog"><h2 id="ask-title">${title}</h2><p id="ask-text">${body}</p><div class="row"><button class="b" id="ask-no" value="no" autofocus>${t("ask.no")}</button><button class="b ${danger ? "danger" : "p"}" id="ask-yes" value="yes">${yes}</button></div></form>`;
-  document.body.append(box);
-  box.addEventListener("click", (e) => e.target === box && box.close("no"));
-  box.showModal();
-  return new Promise((done) =>
-    box.addEventListener("close", () => {
-      box.remove();
-      // The button may have been drawn again meanwhile.
-      if (from !== "") document.getElementById(from)?.focus({ preventScroll: true });
-      done(box.returnValue === "yes");
-    }),
-  );
 }
 /** Signs in first when it is needed, and comes back. */
 function signedIn(back, then) {
