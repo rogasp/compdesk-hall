@@ -180,6 +180,33 @@ test("golden score is seen when the clock starts to count up", () => {
   assert.equal(bare(h.view()), "live 0000-0000 240+");
 });
 
+test("a rest time is shown as one, with who rests, and never as the match's clock", () => {
+  const h = hall();
+  h.label(matchLabel("Trial A", ADULT, CHILD));
+  h.label({ is: "clock", seconds: 327, rest: 2 });
+  h.label({ is: "running", on: true, rest: true });
+  assert.equal(bare(h.view()), "rest 2 327");
+  // Its own panel with the names can stand over the clock.
+  h.label({ is: "names-up" });
+  assert.equal(bare(h.view()), "rest 2 327");
+  h.label({ is: "names-down" });
+  for (const seconds of [1, 0]) h.label({ is: "clock", seconds, rest: 2 });
+  h.label({ is: "clock", seconds: 360, rest: false });
+  h.label({ is: "running", on: false, rest: false });
+  assert.equal(h.view().phase, "next");
+  h.label({ is: "clock", seconds: 180, rest: false });
+  h.label({ is: "running", on: true, rest: false });
+  assert.equal(bare(h.view()), "live 0000-0000 180+");
+});
+
+for (const format of [5, 7] as const)
+  test(`the timer tells who rests, format ${String(format)}`, () => {
+    const got: unknown[] = [];
+    const read = reader((m) => got.push(m.ok ? m.label : m));
+    read(Buffer.concat([labelBytes(format, 140, [5, 2, 7, 1, 8]), labelBytes(format, 140, [5, 2, 7, 1, 16])]));
+    assert.deepEqual(got, [{ is: "clock", seconds: 327, rest: 1 }, { is: "clock", seconds: 327, rest: 2 }]);
+  });
+
 test("children: first name, whole name or none, and an unknown age counts as a child", () => {
   const names = (c: Children) => {
     const h = hall(c);

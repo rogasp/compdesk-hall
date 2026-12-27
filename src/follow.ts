@@ -41,7 +41,8 @@ type Board = {
   match: { category: string; first: Named; second: Named } | null;
   namesUp: boolean;
   clock: number | null;
-  rest: boolean;
+  /** The clock is this side's rest time. */
+  rest: false | 1 | 2;
   running: boolean;
   golden: boolean;
   /** The clock has counted down in this match. */
@@ -86,6 +87,7 @@ export type Side = { name: string | null; club: string };
 export type StripView =
   | { phase: "none" }
   | { phase: "lost" | "next"; category: string; first: Side; second: Side }
+  | { phase: "rest"; category: string; first: Side; second: Side; side: 1 | 2; clock: number | null }
   | { phase: "win"; category: string; side: 1 | 2; method: Method; winner: Side }
   | { phase: "live"; category: string; first: Side; second: Side; points: { first: number[]; second: number[] }; yuko: boolean; clock: number | null; running: boolean; golden: boolean; hold: { seconds: number; side: 0 | 1 | 2 } | null };
 export type Fault = { code: Code; mat: number; since: number };
@@ -210,6 +212,8 @@ export class Follow {
         // was given no time counts up from the start.
         if (b.running && !l.rest && b.clock !== null && l.seconds === b.clock - 1) b.down = true;
         if (b.down && b.clock === 0 && l.seconds === 1 && !l.rest) b.golden = true;
+        // When the rest is over the timer still shows a clock that is not the match's: the match is next.
+        if (b.rest !== false && l.rest === false) b.namesUp = true;
         b.clock = l.seconds;
         b.rest = l.rest;
         break;
@@ -342,10 +346,11 @@ export class Follow {
       const over = this.state.program.link === "ok" ? on === null || on !== this.state.queue[mat]?.[0] : t - b.heard > LOST_MS;
       return b.namesUp || over ? { phase: "none" } : { phase: "lost", ...sides };
     }
+    if (b.rest !== false) return { phase: "rest", ...sides, side: b.rest, clock: b.clock };
     if (b.namesUp) return { phase: "next", ...sides };
     return {
       phase: "live", ...sides, points: { first: b.first, second: b.second }, yuko: this.state.info.yuko,
-      clock: b.rest ? null : b.clock, running: b.running, golden: b.golden, hold: b.hold.on ? { seconds: b.hold.seconds, side: b.hold.side } : null,
+      clock: b.clock, running: b.running, golden: b.golden, hold: b.hold.on ? { seconds: b.hold.seconds, side: b.hold.side } : null,
     };
   }
 }
@@ -358,6 +363,7 @@ function merge<T>(into: Record<string, T>, x: Changes<T>, key: (x: T) => string)
 /** The view without any name: for the log, the report and the replay. */
 export function bare(v: StripView): string {
   if (v.phase === "win") return `win ${String(v.side)} ${v.method}`;
+  if (v.phase === "rest") return `rest ${String(v.side)} ${v.clock === null ? "-" : String(v.clock)}`;
   if (!("points" in v)) return v.phase;
   const p = (x: readonly number[]) => x.join("");
   return `live ${p(v.points.first)}-${p(v.points.second)} ${v.clock === null ? "-" : String(v.clock)}${v.running ? "+" : ""}${v.golden ? " golden" : ""}${v.hold === null ? "" : ` hold ${String(v.hold.seconds)}/${String(v.hold.side)}`}`;

@@ -209,6 +209,7 @@ export const ROWS = {
   "d.view.live": ["Shows the score", "Visar ställningen", "Zeigt den Punktestand", "Affiche le score", "Muestra el marcador"],
   "d.view.lost": ["Shows “In progress”, without the score", "Visar ”Pågår”, utan ställning", "Zeigt „Läuft“, ohne Punktestand", "Affiche « En cours », sans le score", "Muestra «En curso», sin el marcador"],
   "d.view.next": ["Shows the next match", "Visar nästa match", "Zeigt den nächsten Kampf", "Affiche le prochain combat", "Muestra el próximo combate"],
+  "d.view.rest": ["Shows the rest time", "Visar vilotiden", "Zeigt die Ruhezeit", "Affiche le temps de repos", "Muestra el tiempo de descanso"],
   "d.view.win": ["Shows the winner", "Visar vinnaren", "Zeigt den Sieger", "Affiche le vainqueur", "Muestra al ganador"],
   "d.unseen": ["No stream program has it open", "Inget streamprogram har den öppen", "Kein Streamprogramm hat es geöffnet", "Aucun logiciel de stream ne l'a ouvert", "Ningún programa de retransmisión la tiene abierta"],
   "d.seen": ["Open in stream programs: {n}", "Öppen i streamprogram: {n}", "In Streamprogrammen geöffnet: {n}", "Ouvert dans des logiciels de stream : {n}", "Abierta en programas de retransmisión: {n}"],

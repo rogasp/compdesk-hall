@@ -203,6 +203,9 @@ test("the score goes to CompDesk as it happens, by the match's number and withou
   const m = live();
   assert.deepEqual([m?.mat, m?.class, m?.number], [1, 10001, 4]);
   assert.ok(m?.phase === "live" && m.first[1] === 1 && m.clock === 200);
+  x.timer.send(labelBytes(5, 140, [5, 2, 7, 1, 16]), labelBytes(5, 142, [1, 1]));
+  await until(() => live()?.phase === "rest");
+  assert.deepEqual(live(), { mat: 1, class: 10001, number: 4, phase: "rest", side: 2, clock: 327 });
   // Nothing new: only a sign of life each fourth second.
   const calls = x.cloud.live.length;
   await new Promise((done) => setTimeout(done, 2_500));

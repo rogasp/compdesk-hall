@@ -2,11 +2,11 @@
 // Shows one mat's strip. ?lang=sv|en|de|fr|es (the browser's language unless given), ?preview for a
 // background. When nothing is heard from the hall program the score is taken away at once.
 const WORDS = {
-  en: { mat: "Mat", next: "Next match", winner: "Winner", white: "White", blue: "Blue", now: "In progress", score: "Score at full time" },
-  sv: { mat: "Matta", next: "Nästa match", winner: "Vinnare", white: "Vit", blue: "Blå", now: "Pågår", score: "Poäng vid full tid" },
-  de: { mat: "Matte", next: "Nächster Kampf", winner: "Sieger", white: "Weiß", blue: "Blau", now: "Läuft", score: "Wertung bei Kampfende" },
-  fr: { mat: "Tapis", next: "Combat suivant", winner: "Vainqueur", white: "Blanc", blue: "Bleu", now: "En cours", score: "Score à la fin du temps" },
-  es: { mat: "Tatami", next: "Siguiente combate", winner: "Ganador", white: "Blanco", blue: "Azul", now: "En curso", score: "Puntuación al final" },
+  en: { mat: "Mat", next: "Next match", winner: "Winner", white: "White", blue: "Blue", now: "In progress", score: "Score at full time", rest: "Rest time" },
+  sv: { mat: "Matta", next: "Nästa match", winner: "Vinnare", white: "Vit", blue: "Blå", now: "Pågår", score: "Poäng vid full tid", rest: "Vilotid" },
+  de: { mat: "Matte", next: "Nächster Kampf", winner: "Sieger", white: "Weiß", blue: "Blau", now: "Läuft", score: "Wertung bei Kampfende", rest: "Ruhezeit" },
+  fr: { mat: "Tapis", next: "Combat suivant", winner: "Vainqueur", white: "Blanc", blue: "Bleu", now: "En cours", score: "Score à la fin du temps", rest: "Temps de repos" },
+  es: { mat: "Tatami", next: "Siguiente combate", winner: "Ganador", white: "Blanco", blue: "Azul", now: "En curso", score: "Puntuación al final", rest: "Tiempo de descanso" },
 };
 const HOW = { ippon: "Ippon", "hansoku-make": "Hansoku-make", "golden-score": "Golden score", hantei: "Hantei" };
 const SILENT_MS = 2500;
@@ -65,9 +65,14 @@ function strip(v, live) {
     clock.classList.toggle("golden", n.golden);
   };
 }
+/** The next match, or one that waits for an athlete's rest time. */
 function next(v) {
+  const tag = el("span.tag", `${W.next} · ${W.mat} ${mat}`);
   const card = (s, colour) => el(`div.card.${colour}`, el("span.n.d", s.name ?? W[colour]), s.club ? el("span.c", s.club) : null);
-  show(el("div.next", el("span.tag", `${W.next} · ${W.mat} ${mat}`), el("span.cat.d", v.category), el("div.pair", card(v.first, "white"), card(v.second, "blue"))));
+  show(el("div.next", tag, el("span.cat.d", v.category), el("div.pair", card(v.first, "white"), card(v.second, "blue"))));
+  if (v.phase !== "rest") return;
+  const who = v.side === 1 ? v.first.name ?? W.white : v.second.name ?? W.blue;
+  fill = (n) => set(tag, `${W.rest}${n.clock === null ? "" : ` ${time(n.clock)}`} · ${who}`);
 }
 function win(v) {
   const how = HOW[v.method] ?? W.score;
@@ -88,12 +93,12 @@ function win(v) {
 
 /** Draws again only what is another picture; numbers change in place. */
 function draw(v) {
-  const key = JSON.stringify([v.phase, v.category, v.first, v.second, v.winner, v.method, v.yuko]);
+  const key = JSON.stringify([v.phase, v.category, v.first, v.second, v.winner, v.method, v.yuko, v.side]);
   if (key !== drawn) {
     drawn = key;
     fill = () => {};
     if (v.phase === "live" || v.phase === "lost") strip(v, v.phase === "live");
-    else if (v.phase === "next") next(v);
+    else if (v.phase === "next" || v.phase === "rest") next(v);
     else if (v.phase === "win") win(v);
     else show(null);
   }
