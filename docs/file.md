@@ -9,6 +9,14 @@ only on the same computer).
 The list and the answer are described in CompDesk's repo,
 `docs/research/s2.45-judoshiai-file.md`.
 
+## Its image
+
+`Dockerfile.file` is the program alone. After the tests on main, GitHub puts it in
+the private registry as `ghcr.io/rogasp/compdesk-file-maker:<commit>`; nothing is
+deployed by that. It needs no rights, no disk but `/tmp` and no way out. The cloud
+finds it through `COMPDESK_FILE_MAKER_URL`. `sh tools/try-file-image.sh IMAGE` starts
+an image within those limits and has it make a file.
+
 ## What JudoShiai does with the file
 
 Read in the source of version 4.4.2.
