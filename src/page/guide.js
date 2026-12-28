@@ -42,8 +42,10 @@ function terms() {
   return `<section class="card"><h2>${t("terms.h", { club })}</h2><p>${t("terms.p")}</p>${links()}<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("terms.tick", { club })}</span></label><div>${button("do-terms", t("terms.b"), { main: true, off: !f.terms })}</div></section>`;
 }
 
+/** The translation, when there is one: the same address with the language first. */
+const read = (link) => (link !== "" && d.terms.languages.includes(f.lang) ? link.replace(/^(https?:\/\/[^/]+)/, `$1/${f.lang}`) : link);
 /** The agreements themselves, on CompDesk's own site. */
-const links = () => (d.terms === null ? "" : `<p class="row">${[["terms", "terms.read"], ["dataProcessing", "terms.dpa"], ["privacy", "terms.privacy"]].map(([k, name]) => `<a href="${esc(d.terms[k])}" target="_blank" rel="noreferrer">${t(name)}</a>`).join("")}</p>`);
+const links = () => (d.terms === null ? "" : `<p class="row">${[["terms", "terms.read"], ["dataProcessing", "terms.dpa"], ["privacy", "terms.privacy"]].map(([k, name]) => `<a href="${esc(read(d.terms[k]))}" target="_blank" rel="noreferrer">${t(name)}</a>`).join("")}</p>`);
 
 function page(step, body, foot) {
   const at = STEPS.indexOf(step);

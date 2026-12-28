@@ -20,7 +20,7 @@ type Page = {
   agreement: { version: string } | null; open: boolean; canOpen: boolean; approved: boolean;
 };
 /** The agreements every club accepts once (S2.52). A CompDesk from before has none. */
-type Terms = { version: string; links: { terms: string; dataProcessing: string; privacy: string }; missing: { id: string; name: string }[] };
+type Terms = { version: string; languages?: string[]; links: { terms: string; dataProcessing: string; privacy: string }; missing: { id: string; name: string }[] };
 type Me = { email: string; tenantIds: string[]; terms?: Terms; signup: { application: { tenantId: string; organisation: string; status: string } | null } | null };
 export type Step = { id: "program" | "timers" | "cloud" | "page"; state: "waiting" | "running" | "ok" | "later" | "fault"; code?: string; mats?: number[]; matches?: number; classes?: number };
 
@@ -139,7 +139,7 @@ export class Guide {
         owner: this.owner,
         missing: this.missing,
       },
-      terms: this.me?.terms === undefined ? null : { terms: web(this.me.terms.links.terms), dataProcessing: web(this.me.terms.links.dataProcessing), privacy: web(this.me.terms.links.privacy) },
+      terms: this.me?.terms === undefined ? null : { languages: this.me.terms.languages ?? [], terms: web(this.me.terms.links.terms), dataProcessing: web(this.me.terms.links.dataProcessing), privacy: web(this.me.terms.links.privacy) },
       cloud: { state: this.hall.cloud?.state ?? "not-paired", sent: this.hall.cloud?.sent ?? 0 },
       paired: this.hall.pairedTo !== null,
       open: this.hall.chosen?.open ?? false,
