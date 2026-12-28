@@ -93,3 +93,19 @@ test("the same two twice in a row: each result has its own match", () => {
   }
   assert.deepEqual([1, 2].map((n) => x.c.of(info, match(n, WON))?.events.at(-1)?.at), [3, 6]);
 });
+
+test("the second waza-ari is an ippon, and the first one is still there", () => {
+  const x = table();
+  x.say(x.names, x.run(true));
+  x.clock(179);
+  x.say(x.points([0, 1, 0, 0]));
+  x.clock(178, 177);
+  x.say(x.points(IPPON), x.points([0, 1, 0, 0]));
+  x.clock(176);
+  x.say(x.points(IPPON), x.run(false), { is: "winner", side: 1 });
+  x.empty();
+  x.result(match(1, WON));
+  const went = x.c.of(info, match(1, WON));
+  assert.deepEqual(went?.events.map((e) => [e.at, e.what]), [[0, "hajime"], [1, "waza-ari"], [4, "waza-ari"], [4, "ippon"], [4, "matte"], [4, "end"]]);
+  assert.equal(went?.corrected, false);
+});

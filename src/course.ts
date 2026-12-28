@@ -128,17 +128,26 @@ export class Courses {
         // The board is emptied before the timer says that the match is over.
         if (zero(l.first) && zero(l.second) && r.end.winner !== null) return this.finish(mat, r, x.t, s);
         const before = [r.end.first, r.end.second], now = [l.first, l.second];
+        const takeBack = (side: 1 | 2, kind: string) => {
+          const at = r.events.findLastIndex((e) => e.side === side && e.what === kind);
+          if (at >= 0) r.events.splice(at, 1);
+        };
         ([1, 2] as const).forEach((side, i) => KINDS.forEach((kind, k) => {
           const [a, b] = [before[i]?.[k] ?? 0, now[i]?.[k] ?? 0];
+          // The second waza-ari is shown as an ippon instead of the first one, and back if it is taken away.
+          const ippon = (now[i]?.[0] ?? 0) - (before[i]?.[0] ?? 0);
+          if (ippon === 1 && kind === "ippon" && (before[i]?.[1] ?? 0) === 1 && (now[i]?.[1] ?? 0) === 0) add("waza-ari", side);
+          if (kind === "waza-ari" && ippon === 1 && a === 1 && b === 0) return;
+          if (kind === "waza-ari" && ippon === -1 && a === 0 && b === 1) {
+            if (r.events.filter((e) => e.side === side && e.what === kind).length > 1) takeBack(side, kind);
+            return;
+          }
           // The other side's ippon comes with the last penalty: that is one event.
           if (kind === "ippon" && ((now[1 - i]?.[3] ?? 0) >= 3 || (before[1 - i]?.[3] ?? 0) >= 3)) return;
           if (kind === "shido" && b >= 3 && a < 3) return add("hansoku-make", side);
           for (let n = a; n < b; n++) add(kind, side);
           // The table took it away: it was never given.
-          for (let n = a; n > b; n--) {
-            const at = r.events.findLastIndex((e) => e.side === side && (e.what === kind || (kind === "shido" && e.what === "hansoku-make")));
-            if (at >= 0) r.events.splice(at, 1);
-          }
+          for (let n = a; n > b; n--) takeBack(side, kind === "shido" && n >= 3 ? "hansoku-make" : kind);
         }));
         r.end = { ...r.end, first: l.first, second: l.second };
         break;
