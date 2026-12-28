@@ -7,7 +7,7 @@
  */
 import { call, CloudError } from "./cloud.ts";
 import type { Children } from "./follow.ts";
-import type { Chosen } from "./followCloud.ts";
+import { NOBODY, type Chosen } from "./followCloud.ts";
 import type { Listening } from "./listening.ts";
 
 const TIMEOUT_MS = 10_000;
@@ -109,7 +109,7 @@ export class Guide {
   /** What the page shows. No password, no sign-in, no name of an athlete. */
   now() {
     const s = this.hall.core.state;
-    const all = Object.values(s.matches).filter((m) => m.first !== 1 && m.second !== 1);
+    const all = Object.values(s.matches).filter((m) => m.first !== NOBODY && m.second !== NOBODY);
     const faults = this.hall.core.faults;
     const application = this.me?.signup?.application ?? null;
     return {
@@ -283,7 +283,7 @@ export class Guide {
     this.testing = true;
     this.steps = (["program", "timers", "cloud", "page"] as const).map((id) => ({ id, state: "waiting" }));
     const s = hall.core.state;
-    const real = () => Object.values(s.matches).filter((m) => m.first !== 1 && m.second !== 1).length;
+    const real = () => Object.values(s.matches).filter((m) => m.first !== NOBODY && m.second !== NOBODY).length;
     const one = async (id: Step["id"], run: () => Promise<Partial<Step>> | Partial<Step>) => {
       const step = this.steps.find((x) => x.id === id);
       if (step === undefined || this.steps.some((x) => x.state === "fault")) return;

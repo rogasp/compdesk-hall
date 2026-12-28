@@ -183,6 +183,15 @@ test("names: an unknown age is a child's, and broken text is mended", () => {
   assert.deepEqual((["first", "full", "none"] as const).map((c) => { const a = read(c).athletes[0]; return [a?.first, a?.last, a?.child]; }), [["Bo", "", true], ["Bo", "Provnamn", true], ["", "", true]]);
 });
 
+test("an empty place is told as empty, and one that is not decided yet as unknown", () => {
+  const s = emptyState(0);
+  const match = (number: number, first: number, second: number) => ({ category: 7, number, first, second, firstPoints: 0, secondPoints: 0, firstScore: 0, secondScore: 0 });
+  Object.assign(s, { classes: { 7: { index: 7, name: "U15-55", mat: 1, group: 1, system: 0, table: 0, count: 9 } }, athletes: { 10: { index: 10, last: "A", first: "B", born: 2000, club: "", country: "", category: "U15-55" } } });
+  Object.assign(s.matches, { "7#1": match(1, 10, 1), "7#2": match(2, 10, 0) });
+  const [c] = reading(s, "full", 2026).classes as { content: { matches: { first: number | null; second: number | null }[] } }[];
+  assert.deepEqual(c?.content.matches.map((m) => [m.first, m.second]), [[10, 1], [10, null]]);
+});
+
 test("under 13 by the year of birth: a child through the year they turn 13", () => {
   assert.deepEqual([2013, 2014, 2015, 0].map((born) => isChild(born, 2027)), [false, true, true, true]);
 });

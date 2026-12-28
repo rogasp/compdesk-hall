@@ -15,6 +15,8 @@ const ROUND_MS = 1_000;
 /** With nothing new it still says that it lives, and which faults there are. */
 const HEARTBEAT_MS = 15_000;
 const AGAIN_MS = 5_000;
+/** JudoShiai's own number for a place with no opponent. */
+export const NOBODY = 1;
 const ENDED_MS = 60_000;
 const MAX_CLASSES = 50;
 const MAX_BYTES = 1_000_000;
@@ -32,7 +34,8 @@ export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "
   for (const m of Object.values(s.matches)) matches.set(m.category, [...(matches.get(m.category) ?? []), m]);
   const entered = new Map<string, number[]>();
   for (const a of Object.values(s.athletes)) entered.set(a.category, [...(entered.get(a.category) ?? []), a.index]);
-  const known = (index: number) => (s.athletes[index] === undefined ? null : index);
+  // An empty place is not the same as one that is not decided yet: a match with one is never fought.
+  const known = (index: number) => (index === NOBODY || s.athletes[index] !== undefined ? index : null);
   const classes = Object.values(s.classes).sort((a, b) => a.index - b.index).map((c) => {
     const own = (matches.get(c.index) ?? []).sort((a, b) => a.number - b.number);
     const who = new Set([...(entered.get(c.name) ?? []), ...own.flatMap((m) => [m.first, m.second])]);
