@@ -78,6 +78,22 @@ void test("JudoShiai's own sheet is read, and it decides", async () => {
   assert.equal(pools.places(s, k), null);
   assert.deepEqual([asked, told, pools.unread], [2, 2, true]);
 });
+void test("a finished pool is checked against the sheet once, also when there is only one order", async () => {
+  const s = five({ KeepLosersPoints: "0" }), k = s.classes[7];
+  assert.ok(k);
+  let png = Buffer.from("no picture"), asked = 0;
+  const pools = new Pools(() => { asked++; return Promise.resolve(png); });
+  await pools.look(s, 0);
+  assert.deepEqual([pools.places(s, k)?.map((p) => p.athlete), pools.unread], [NEW, false], "it could not be read");
+  png = sheet("five");
+  await pools.look(s, 60_000);
+  assert.deepEqual([pools.places(s, k), pools.unread], [null, true], "JudoShiai says another order");
+  const t = five({ KeepLosersPoints: "0", Resolve3WayTiesByWeights: "1" });
+  delete t.matches["7#10"];
+  const before = asked;
+  await pools.look(t, 120_000);
+  assert.equal(asked, before, "nothing to check before it is finished");
+});
 void test("the cloud gets the places and nothing that decided them", () => {
   const s = five({ KeepLosersPoints: "0" });
   const content = reading(s, "full", 2026).classes[0]?.content as { places: unknown };

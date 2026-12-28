@@ -20,6 +20,14 @@ program reads those and works the order out in the same way as JudoShiai 4.3.1 t
   sent, never a guess.
 - Only athlete and place leave the hall computer: no weight, time or setting.
 
+## Checked when a pool is finished
+
+When the last match of a pool has its result, and again if one is corrected, the
+places are compared with JudoShiai's own sheet of the class. If they differ, nothing
+is shown for that class and JS-9 says so. If the sheet cannot be read, our order is
+kept and the sheet is asked for again. A bracket has no such check: its places
+follow from the matches alone.
+
 ## A new competition
 
 JudoShiai 4.4.2 works with other values than it writes in the file until the
