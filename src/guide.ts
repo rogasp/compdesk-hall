@@ -19,7 +19,9 @@ type Page = {
   show: Show; children: Children; childAge: number; slug: string | null; url: string | null; previewKey: string | null;
   agreement: { version: string } | null; open: boolean; canOpen: boolean; approved: boolean;
 };
-type Me = { email: string; tenantIds: string[]; signup: { application: { tenantId: string; organisation: string; status: string } | null } | null };
+/** The agreements every club accepts once (S2.52). A CompDesk from before has none. */
+type Terms = { version: string; links: { terms: string; dataProcessing: string; privacy: string }; missing: { id: string; name: string }[] };
+type Me = { email: string; tenantIds: string[]; terms?: Terms; signup: { application: { tenantId: string; organisation: string; status: string } | null } | null };
 export type Step = { id: "program" | "timers" | "cloud" | "page"; state: "waiting" | "running" | "ok" | "later" | "fault"; code?: string; mats?: number[]; matches?: number; classes?: number };
 
 /** One of the club's competitions on the day JudoShiai gives. */
@@ -88,8 +90,14 @@ export class Guide {
     const a = this.me?.signup?.application;
     return this.me === null ? [] : this.me.tenantIds.length > 0 ? this.me.tenantIds : a?.status === "waiting" ? [a.tenantId] : [];
   }
+  /** Said "not now" for these: a person may belong to more clubs than the one that arranges. */
+  private readonly later = new Set<string>();
+  /** The club that must accept the terms before anything else is chosen for it. */
+  private get asks(): { id: string; name: string } | null {
+    return this.me?.terms?.missing.find((c) => this.mine.includes(c.id) && !this.later.has(c.id)) ?? null;
+  }
   /** The text of the agreement, for the page. */
-  agreement = (lang: string) => this.call<{ version: string; title: string; points: string[] }>("GET", `/live-agreement?lang=${/^(en|sv|de|fr|es)$/.test(lang) ? lang : "en"}`);
+  agreement = (lang: string) => this.call<{ version: string; title: string; points: string[]; rest: string; link: string }>("GET", `/live-agreement?lang=${/^(en|sv|de|fr|es|fi)$/.test(lang) ? lang : "en"}`);
 
   /** The club's competitions on the same day, for the question which one it is. Without a day there is none to ask about. */
   async sameDay(club: string): Promise<SameDay[]> {
@@ -125,10 +133,12 @@ export class Guide {
       faults: faults.map(({ code, mat }) => ({ code, mat })),
       account: {
         email: this.me?.email ?? this.asked,
-        is: this.me !== null ? (this.me.tenantIds.length > 0 ? "ready" : application === null ? "no-club" : application.status) : this.asked !== null ? "code-sent" : "out",
+        is: this.me !== null ? (this.asks !== null ? "no-terms" : this.me.tenantIds.length > 0 ? "ready" : application === null ? "no-club" : application.status) : this.asked !== null ? "code-sent" : "out",
         club: application?.organisation ?? null,
         clubs: this.clubs,
+        asks: this.asks,
       },
+      terms: this.me?.terms === undefined ? null : { terms: web(this.me.terms.links.terms), dataProcessing: web(this.me.terms.links.dataProcessing), privacy: web(this.me.terms.links.privacy) },
       cloud: { state: this.hall.cloud?.state ?? "not-paired", sent: this.hall.cloud?.sent ?? 0 },
       paired: this.hall.pairedTo !== null,
       open: this.hall.chosen?.open ?? false,
@@ -176,14 +186,29 @@ export class Guide {
       this.cookie = "";
       this.me = this.asked = this.page = null;
       this.clubs = [];
+      this.later.clear();
     },
     refresh: () => this.refresh(),
     club: async (x) => {
       if (x["terms"] !== true) throw new Told("terms");
       const organisation = text(x["name"]).trim();
       if (organisation.length < 2 || !/^[A-Z]{2}$/.test(text(x["country"]))) throw new Told("club-missing");
-      await this.call("POST", "/auth/application", { organisation, country: x["country"], sport: "judo", acceptTerms: true });
+      await this.call("POST", "/auth/application", { organisation, country: x["country"], sport: "judo", terms: this.me?.terms?.version ?? "" });
       await this.refresh();
+    },
+    /** For the club that was named on the page, and no other. */
+    terms: async (x) => {
+      const club = this.asks;
+      if (x["terms"] !== true || club === null || club.id !== x["club"]) throw new Told("terms");
+      try {
+        await this.call("POST", `/tenants/${club.id}/agreement`, { version: this.me?.terms?.version });
+      } finally {
+        // Also when the text has changed: then the new one is what is asked about.
+        await this.refresh();
+      }
+    },
+    later: () => {
+      if (this.asks !== null) this.later.add(this.asks.id);
     },
     choose: (x) => this.choose(x),
     test: () => {
@@ -319,7 +344,9 @@ export class Guide {
   }
 }
 /** What CompDesk can say no to, and the page can explain. */
-const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet", "not-approved", "has-draws"]);
+const KNOWN = new Set(["wrong-or-expired-code", "already-applied", "agreement-needed", "agreement-changed", "not-followed", "not-open-yet", "not-approved", "has-draws", "terms-needed", "terms-changed"]);
+/** Only an ordinary address becomes a link. */
+const web = (x: string) => (/^https?:\/\//.test(x) ? x : "");
 const text = (x: unknown) => (typeof x === "string" ? x.slice(0, 300) : "");
 async function soon(f: () => Promise<boolean> | boolean): Promise<boolean> {
   for (const end = Date.now() + WAIT_MS; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) if (await f()) return true;

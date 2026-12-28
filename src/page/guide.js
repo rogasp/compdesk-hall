@@ -33,6 +33,9 @@ const said = () => (error === null ? "" : `<div class="note bad" role="alert"><b
 /** A club that waits for our answer can do everything but publish. */
 const ready = () => d.account.is === "ready" || d.account.is === "waiting";
 
+/** The agreements themselves, on CompDesk's own site. */
+const links = () => (d.terms === null ? "" : `<p class="row">${[["terms", "terms.read"], ["dataProcessing", "terms.dpa"], ["privacy", "terms.privacy"]].map(([k, name]) => `<a href="${esc(d.terms[k])}" target="_blank" rel="noreferrer">${t(name)}</a>`).join("")}</p>`);
+
 function page(step, body, foot) {
   const at = STEPS.indexOf(step);
   const list = at < 0 ? "" : `<ol class="progress" aria-label="${t("step", { n: at + 1, all: STEPS.length })}">${STEPS.map((s, i) => `<li class="${i < at ? "did" : i === at ? "at" : ""}"${i === at ? ' aria-current="step"' : ""}>${i + 1} <span>${t(`p.${s}`)}</span></li>`).join("")}</ol>`;
@@ -86,8 +89,11 @@ const V = {
     if (a.is === "code-sent") return page("account", `<h1>${t("code.h")}</h1><p>${t("code.p", { email: a.email })}</p>${field("code", t("code.l"), 'inputmode="numeric" autocomplete="one-time-code" maxlength="8"')}<div class="row">${button("do-login", t("code.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
     if (a.is === "no-club") return page("account", `<h1>${t("club.h")}</h1><p>${t("club.p")}</p>${field("name", t("club.l"), 'autocomplete="organization" maxlength="200"')}
 <label class="field"><span>${t("club.c")}</span><select class="t" id="country"><option value="">${t("club.choose")}</option>${countries().map(([c, n]) => `<option value="${c}"${c === f.country ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("club.terms")}</span></label><p class="s"><a href="https://compdesk.app/terms" target="_blank" rel="noreferrer">${t("club.read")}</a></p>
+<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("club.terms")}</span></label>${links()}
 <div class="row">${button("do-club", t("club.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
+    // One club at a time: the person may decide for one and not for another.
+    if (a.is === "no-terms") return page("account", `<h1>${t("terms.h", { club: a.asks.name })}</h1><p>${t("terms.p")}</p>${links()}<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("terms.tick", { club: a.asks.name })}</span></label>
+<div class="row">${button("do-terms", t("terms.b"), { main: true, off: !f.terms })}${a.clubs.length > 1 ? button("do-later", t("terms.later")) : ""}${button("do-out", t("code.other"))}</div>`, foot(true));
     if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting"));
     const clubs = a.clubs;
     const asking = asks();
@@ -101,7 +107,7 @@ const V = {
     const names = { first: "Mika", full: "Mika Oras", none: t("kids.athlete") };
     return page(first ? "show" : null, `<h1>${t("show.h")}</h1>${first ? `<p>${t("show.which", { name: d.program.name || t("noname") })}</p>` : ""}<div class="options">${["mats", "tree", "results", "stream"].map((k) => `<label class="tick"><input type="checkbox" id="show-${k}"${f.show[k] ? " checked" : ""}><span><b>${t(`show.${k}`)}</b><span class="s m">${t(`show.${k}p`)}</span></span></label>`).join("")}</div>
 <div class="stack"><h2>${t("kids.h", { age: f.childAge })}</h2><div class="choice" role="group" aria-label="${t("kids.h", { age: f.childAge })}">${["first", "full", "none"].map((k) => `<button type="button" class="b" id="kids-${k}" aria-pressed="${f.children === k}">${t(`kids.${k}`)}</button>`).join("")}</div><p class="s m">${t("kids.as")} <b>${names[f.children]}</b>, Tallinn Dojo. ${t("kids.unknown")}</p></div>
-${first ? `<div class="stack"><h2>${t("deal.h")}</h2>${agreement === null ? `<p class="m">${t("deal.wait")}</p>` : `<label class="tick"><input type="checkbox" id="agree"${f.agree ? " checked" : ""}><span>${t("deal.p")}</span></label><div><button type="button" class="link" id="read" aria-expanded="${f.read}">${t(f.read ? "deal.hide" : "deal.read")}</button></div>${f.read ? `<div class="card"><h2>${esc(agreement.title)}</h2><ul>${agreement.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}`}</div>` : ""}`,
+${first ? `<div class="stack"><h2>${t("deal.h")}</h2>${agreement === null ? `<p class="m">${t("deal.wait")}</p>` : `<label class="tick"><input type="checkbox" id="agree"${f.agree ? " checked" : ""}><span>${t("deal.p")}</span></label><div><button type="button" class="link" id="read" aria-expanded="${f.read}">${t(f.read ? "deal.hide" : "deal.read")}</button></div>${f.read ? `<div class="card"><h2>${esc(agreement.title)}</h2><ul>${agreement.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul><p class="m">${esc(agreement.rest)}</p><p class="s"><a href="${esc(agreement.link)}" target="_blank" rel="noreferrer">${t("terms.dpa")}</a></p></div>` : ""}`}</div>` : ""}`,
     `${go(d.paired ? "day" : "account", t("back"))}<span class="grow"></span>${off && agreement !== null ? `<span class="s m">${t("deal.first")}</span>` : ""}${button("do-choose", t(first ? "next" : "save"), { main: true, off })}`);
   },
 
@@ -242,7 +248,13 @@ const CLICK = {
     await act("out");
   },
   "do-refresh": () => ((sameFor = ""), act("refresh")),
-  "do-club": () => act("club", { name: f.name, country: f.country, terms: f.terms }),
+  "do-club": async () => void ((await act("club", { name: f.name, country: f.country, terms: f.terms })) && (f.terms = false)),
+  "do-terms": async () => {
+    await act("terms", { terms: f.terms, club: d.account.asks?.id ?? "" });
+    // A tick is for one club and one text.
+    f.terms = false;
+  },
+  "do-later": () => ((f.terms = false), act("later")),
   "do-choose": async () => {
     const first = !d.page?.agreement || f.anew || d.other;
     if (!(await act("choose", { club: f.club, show: f.show, children: f.children, childAge: f.childAge, anew: f.anew, event: first ? f.event : "", ...(first ? { agreed: agreement.version } : {}) }))) return;

@@ -23,6 +23,9 @@ class Cloud {
   mayOpen = false;
   disconnected = false;
   canOpen = true;
+  /** Clubs that have not accepted, or null for a CompDesk that does not ask. */
+  missing: { id: string; name: string }[] | null = null;
+  termsVersion = "t1";
   events: Json[] = [];
   page: Json | null = null;
   down = false;
@@ -38,7 +41,7 @@ class Cloud {
       const say = (code: number, x: unknown, head = {}) => void res.writeHead(code, { "content-type": "application/json", ...head }).end(JSON.stringify(x));
       const settings = this.page === null ? null : { children: this.page["children"], childAge: this.page["childAge"], stream: (this.page["show"] as Json)["stream"], open: this.page["open"], url: "http://live.test/x", mayOpen: this.mayOpen };
       if (what === "POST /auth/code") return say(200, {});
-      if (what === "GET /live-agreement") return say(200, { version: "v1", title: "T", points: ["p"] });
+      if (what === "GET /live-agreement") return say(200, { version: "v1", title: "T", points: ["p"], rest: "r", link: "http://site.test/data-processing/" });
       if (what === "POST /auth/login") return body["code"] === "123456" ? say(200, { tenants: this.approved ? [{ id: "c1", name: "Klubben" }] : [] }, { "set-cookie": "s=1; Path=/" }) : say(401, { error: "wrong-or-expired-code" });
       if (what === "POST /devices/pair") return say(201, { token: "t", deviceId: "d", eventId: body["code"] });
       if (what === "POST /device/followed/page") {
@@ -56,7 +59,12 @@ class Cloud {
       }
       if (what === "GET /live/x") return say(200, { classes: [...this.classes].map(([n, c]) => ({ class: n, all: c.content.matches.length, done: 0 })) });
       if (cookie !== "s=1") return say(401, { error: "not-signed-in" });
-      if (what === "GET /auth/me") return say(200, { email: "a@example.org", tenantIds: this.approved ? ["c1"] : [], signup: this.approved ? null : { application: this.applied } });
+      if (what === "GET /auth/me") return say(200, { email: "a@example.org", tenantIds: this.approved ? ["c1"] : [], signup: this.approved ? null : { application: this.applied }, ...(this.missing === null ? {} : { terms: { version: this.termsVersion, links: { terms: "http://site.test/terms/", dataProcessing: "http://site.test/data-processing/", privacy: "javascript:alert(1)" }, missing: this.missing } }) });
+      if (what.endsWith("/agreement")) {
+        if (body["version"] !== "t1") return say(409, { error: "terms-changed" });
+        this.missing = (this.missing ?? []).filter((c) => c.id !== what.split("/")[2]);
+        return say(201, {});
+      }
       if (what === "POST /auth/application") return (this.applied = { tenantId: "c1", organisation: String(body["organisation"]), status: "waiting" }), say(201, {});
       if (what === "GET /tenants/c1/same-day-events") return say(200, [{ id: "old", name: "Testbyns Open", entries: 84, clubs: 11, followed: false, drawn: false }]);
       if (what === "POST /tenants/c1/followed-events" && body["eventId"] !== undefined) return body["eventId"] === "drawn" ? say(409, { error: "has-draws" }) : say(201, { id: body["eventId"] });
@@ -107,7 +115,7 @@ async function hall(t: TestContext) {
     return {
       h, url, close,
       press: async (what: string, body: Json = {}) => ((await (await fetch(`${url}/guide/${what}`, { method: "POST", headers: { origin: url }, body: JSON.stringify(body) })).json()) as { error: string | null }).error,
-      now: async () => (await (await fetch(`${url}/guide.json`)).json()) as { program: { ok: boolean; name: string; day: string | null; matches: number }; account: { is: string }; other: boolean; open: boolean; shows: string | null; steps: { id: string; state: string; code?: string }[]; testing: boolean; page: Json | null },
+      now: async () => (await (await fetch(`${url}/guide.json`)).json()) as { program: { ok: boolean; name: string; day: string | null; matches: number }; account: { is: string; asks: { id: string } | null }; terms: { terms: string; privacy: string } | null; other: boolean; open: boolean; shows: string | null; steps: { id: string; state: string; code?: string }[]; testing: boolean; page: Json | null },
     };
   };
   t.after(() => {
@@ -360,4 +368,32 @@ test("every text is there in five languages, and the page asks for none that is 
 test("reads the date the ways it is written", () => {
   assert.deepEqual(["2027-03-20", "20.3.2027", "20/03/2027", "2027-02-30", "in spring", ""].map(dayOf), ["2027-03-20", "2027-03-20", "2027-03-20", null, null, null]);
 });
+});
+
+test("a club accepts the terms once, for itself, and before anything is chosen", async (t) => {
+  const x = await hall(t);
+  x.cloud.missing = [{ id: "c1", name: "Klubben" }, { id: "not-mine", name: "Annan" }];
+  await x.signIn();
+  const { account, terms } = await x.now();
+  assert.deepEqual([account.is, account.asks?.id, terms?.terms], ["no-terms", "c1", "http://site.test/terms/"]);
+  // An address that is no web page never becomes a link.
+  assert.equal(terms?.privacy, "");
+  assert.equal(await x.press("terms", { club: "c1" }), "terms");
+  assert.equal(await x.press("terms", { terms: true, club: "not-mine" }), "terms");
+  assert.equal(await x.press("terms", { terms: true, club: "c1" }), null);
+  assert.equal((await x.now()).account.is, "ready");
+  assert.equal(x.cloud.calls.filter((c) => c.what === "POST /tenants/c1/agreement").length, 1);
+  assert.equal(await x.choose(), null);
+});
+
+test("a new text is told, and one club can be left for later", async (t) => {
+  const x = await hall(t);
+  x.cloud.missing = [{ id: "c1", name: "Klubben" }];
+  await x.signIn();
+  x.cloud.termsVersion = "t2";
+  await x.press("refresh");
+  assert.equal(await x.press("terms", { terms: true, club: "c1" }), "terms-changed");
+  assert.equal((await x.now()).account.is, "no-terms");
+  assert.equal(await x.press("later"), null);
+  assert.equal((await x.now()).account.is, "ready");
 });

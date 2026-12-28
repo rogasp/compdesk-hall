@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The page for the person at the computer in listening mode. Only this computer can open it. */
+import { NOBODY } from "./followCloud.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 import { FAULTS } from "./faults.ts";
@@ -17,13 +18,15 @@ export type StripInfo = { port: number; ok: boolean; addresses: string[]; watchi
 export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()) {
   const { core } = hall;
   const s = core.state;
+  // A place without an opponent is no match.
+  const real = Object.values(s.matches).filter((m) => m.first !== NOBODY && m.second !== NOBODY);
   return {
     program: { link: s.program.link, address: s.program.address, heard: hall.program?.heard ?? s.program.heard, version: s.found.find((f) => f.address === s.program.address && f.program === "JudoShiai")?.version ?? null, slowest: Math.round(hall.program?.slowest ?? 0) },
     children: core.children,
     classes: Object.keys(s.classes).length,
     athletes: Object.keys(s.athletes).length,
-    matches: Object.keys(s.matches).length,
-    done: Object.values(s.matches).filter((m) => m.firstPoints + m.secondPoints > 0).length,
+    matches: real.length,
+    done: real.filter((m) => m.firstPoints + m.secondPoints > 0).length,
     mats: core.mats.map((mat) => {
       const b = s.boards[mat];
       const on = core.matchOn(mat);
