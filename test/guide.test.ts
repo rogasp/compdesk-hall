@@ -86,6 +86,7 @@ class Cloud {
         this.page = { slug: "x", url: "http://live.test/x", previewKey: "k", canOpen: this.canOpen && this.approved, approved: this.approved, open: false, agreement: { version: "v1" }, ...this.page, show: body["show"], children: body["children"], childAge: body["childAge"] };
         return say(200, this.page);
       }
+      if (/^GET \/events\/[^/]+$/.test(what)) return say(200, { tenantId: "c1" });
       if (what.startsWith("GET /events/")) return say(200, this.page);
       say(404, {});
     });
@@ -115,7 +116,7 @@ async function hall(t: TestContext) {
     return {
       h, url, close,
       press: async (what: string, body: Json = {}) => ((await (await fetch(`${url}/guide/${what}`, { method: "POST", headers: { origin: url }, body: JSON.stringify(body) })).json()) as { error: string | null }).error,
-      now: async () => (await (await fetch(`${url}/guide.json`)).json()) as { program: { ok: boolean; name: string; day: string | null; matches: number }; account: { is: string; asks: { id: string } | null }; terms: { terms: string; privacy: string } | null; other: boolean; open: boolean; shows: string | null; steps: { id: string; state: string; code?: string }[]; testing: boolean; page: Json | null },
+      now: async () => (await (await fetch(`${url}/guide.json`)).json()) as { program: { ok: boolean; name: string; day: string | null; matches: number }; account: { is: string; owner: string | null; missing: string[] }; terms: { terms: string; privacy: string } | null; other: boolean; open: boolean; shows: string | null; steps: { id: string; state: string; code?: string }[]; testing: boolean; page: Json | null },
     };
   };
   t.after(() => {
@@ -345,6 +346,8 @@ test("only its own page may press, and the page and its files are served without
 
 test("every text is there in five languages, and the page asks for none that is missing", async () => {
   const { LANGS, ROWS, FAULTS: OTHER } = (await import(new URL("../src/page/guideTexts.js", import.meta.url).href)) as { LANGS: string[][]; ROWS: Record<string, string[]>; FAULTS: Record<string, Record<string, string[]>> };
+  // The names of the steps are put together in the page, so a search does not find them.
+  for (const step of ["find", "account", "show", "test"]) assert.ok(ROWS[`p.${step}`], step);
   const holes = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(String).sort().join();
   for (const [k, row] of Object.entries(ROWS)) {
     assert.equal(row.filter((x) => x !== "").length, LANGS.length, k);
@@ -375,25 +378,26 @@ test("a club accepts the terms once, for itself, and before anything is chosen",
   x.cloud.missing = [{ id: "c1", name: "Klubben" }, { id: "not-mine", name: "Annan" }];
   await x.signIn();
   const { account, terms } = await x.now();
-  assert.deepEqual([account.is, account.asks?.id, terms?.terms], ["no-terms", "c1", "http://site.test/terms/"]);
+  assert.deepEqual([account.is, account.missing, terms?.terms], ["ready", ["c1"], "http://site.test/terms/"]);
   // An address that is no web page never becomes a link.
   assert.equal(terms?.privacy, "");
   assert.equal(await x.press("terms", { club: "c1" }), "terms");
   assert.equal(await x.press("terms", { terms: true, club: "not-mine" }), "terms");
   assert.equal(await x.press("terms", { terms: true, club: "c1" }), null);
-  assert.equal((await x.now()).account.is, "ready");
+  assert.deepEqual((await x.now()).account.missing, []);
   assert.equal(x.cloud.calls.filter((c) => c.what === "POST /tenants/c1/agreement").length, 1);
   assert.equal(await x.choose(), null);
+  // From now on it is known whose competition it is.
+  await x.press("refresh");
+  assert.equal((await x.now()).account.owner, "c1");
 });
 
-test("a new text is told, and one club can be left for later", async (t) => {
+test("a new text of the terms is told, and asked about again", async (t) => {
   const x = await hall(t);
   x.cloud.missing = [{ id: "c1", name: "Klubben" }];
   await x.signIn();
   x.cloud.termsVersion = "t2";
   await x.press("refresh");
   assert.equal(await x.press("terms", { terms: true, club: "c1" }), "terms-changed");
-  assert.equal((await x.now()).account.is, "no-terms");
-  assert.equal(await x.press("later"), null);
-  assert.equal((await x.now()).account.is, "ready");
+  assert.deepEqual((await x.now()).account.missing, ["c1"]);
 });

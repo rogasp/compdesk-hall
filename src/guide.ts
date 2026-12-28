@@ -90,11 +90,11 @@ export class Guide {
     const a = this.me?.signup?.application;
     return this.me === null ? [] : this.me.tenantIds.length > 0 ? this.me.tenantIds : a?.status === "waiting" ? [a.tenantId] : [];
   }
-  /** Said "not now" for these: a person may belong to more clubs than the one that arranges. */
-  private readonly later = new Set<string>();
-  /** The club that must accept the terms before anything else is chosen for it. */
-  private get asks(): { id: string; name: string } | null {
-    return this.me?.terms?.missing.find((c) => this.mine.includes(c.id) && !this.later.has(c.id)) ?? null;
+  /** Which club the chosen competition belongs to. */
+  private owner: string | null = null;
+  /** The person's clubs that have not accepted the terms. Asked about only for the club the competition belongs to. */
+  private get missing(): string[] {
+    return (this.me?.terms?.missing ?? []).map((c) => c.id).filter((id) => this.mine.includes(id));
   }
   /** The text of the agreement, for the page. */
   agreement = (lang: string) => this.call<{ version: string; title: string; points: string[]; rest: string; link: string }>("GET", `/live-agreement?lang=${/^(en|sv|de|fr|es|fi)$/.test(lang) ? lang : "en"}`);
@@ -133,10 +133,11 @@ export class Guide {
       faults: faults.map(({ code, mat }) => ({ code, mat })),
       account: {
         email: this.me?.email ?? this.asked,
-        is: this.me !== null ? (this.asks !== null ? "no-terms" : this.me.tenantIds.length > 0 ? "ready" : application === null ? "no-club" : application.status) : this.asked !== null ? "code-sent" : "out",
+        is: this.me !== null ? (this.me.tenantIds.length > 0 ? "ready" : application === null ? "no-club" : application.status) : this.asked !== null ? "code-sent" : "out",
         club: application?.organisation ?? null,
         clubs: this.clubs,
-        asks: this.asks,
+        owner: this.owner,
+        missing: this.missing,
       },
       terms: this.me?.terms === undefined ? null : { terms: web(this.me.terms.links.terms), dataProcessing: web(this.me.terms.links.dataProcessing), privacy: web(this.me.terms.links.privacy) },
       cloud: { state: this.hall.cloud?.state ?? "not-paired", sent: this.hall.cloud?.sent ?? 0 },
@@ -186,7 +187,7 @@ export class Guide {
       this.cookie = "";
       this.me = this.asked = this.page = null;
       this.clubs = [];
-      this.later.clear();
+      this.owner = null;
     },
     refresh: () => this.refresh(),
     club: async (x) => {
@@ -198,17 +199,14 @@ export class Guide {
     },
     /** For the club that was named on the page, and no other. */
     terms: async (x) => {
-      const club = this.asks;
-      if (x["terms"] !== true || club === null || club.id !== x["club"]) throw new Told("terms");
+      const club = text(x["club"]);
+      if (x["terms"] !== true || !this.missing.includes(club)) throw new Told("terms");
       try {
-        await this.call("POST", `/tenants/${club.id}/agreement`, { version: this.me?.terms?.version });
+        await this.call("POST", `/tenants/${club}/agreement`, { version: this.me?.terms?.version });
       } finally {
         // Also when the text has changed: then the new one is what is asked about.
         await this.refresh();
       }
-    },
-    later: () => {
-      if (this.asks !== null) this.later.add(this.asks.id);
     },
     choose: (x) => this.choose(x),
     test: () => {
@@ -233,6 +231,7 @@ export class Guide {
         if (e instanceof CloudError && e.status === 404) return null;
         throw e;
       });
+    this.owner = p !== null && this.page !== null ? (await this.call<{ tenantId?: string }>("GET", `/events/${p.eventId}`)).tenantId ?? null : null;
   }
 
   /** The choices, and the first time also the competition itself. Only after this is anything sent. */

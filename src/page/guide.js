@@ -33,6 +33,15 @@ const said = () => (error === null ? "" : `<div class="note bad" role="alert"><b
 /** A club that waits for our answer can do everything but publish. */
 const ready = () => d.account.is === "ready" || d.account.is === "waiting";
 
+/** The club this is about: the one that has the competition, or the one that is chosen for a new one. */
+const about = () => (!asks() && d.account.owner) || f.club || d.account.missing[0] || "";
+const unaccepted = () => d.account.missing.includes(about());
+function terms() {
+  if (!ready() || !unaccepted()) return "";
+  const club = d.account.clubs.find((c) => c.id === about())?.name ?? d.account.club ?? "";
+  return `<section class="card"><h2>${t("terms.h", { club })}</h2><p>${t("terms.p")}</p>${links()}<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("terms.tick", { club })}</span></label><div>${button("do-terms", t("terms.b"), { main: true, off: !f.terms })}</div></section>`;
+}
+
 /** The agreements themselves, on CompDesk's own site. */
 const links = () => (d.terms === null ? "" : `<p class="row">${[["terms", "terms.read"], ["dataProcessing", "terms.dpa"], ["privacy", "terms.privacy"]].map(([k, name]) => `<a href="${esc(d.terms[k])}" target="_blank" rel="noreferrer">${t(name)}</a>`).join("")}</p>`);
 
@@ -91,14 +100,11 @@ const V = {
 <label class="field"><span>${t("club.c")}</span><select class="t" id="country"><option value="">${t("club.choose")}</option>${countries().map(([c, n]) => `<option value="${c}"${c === f.country ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
 <label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("club.terms")}</span></label>${links()}
 <div class="row">${button("do-club", t("club.b"), { main: true })}${button("do-out", t("code.other"))}</div>`, foot(true));
-    // One club at a time: the person may decide for one and not for another.
-    if (a.is === "no-terms") return page("account", `<h1>${t("terms.h", { club: a.asks.name })}</h1><p>${t("terms.p")}</p>${links()}<label class="tick"><input type="checkbox" id="terms"${f.terms ? " checked" : ""}><span>${t("terms.tick", { club: a.asks.name })}</span></label>
-<div class="row">${button("do-terms", t("terms.b"), { main: true, off: !f.terms })}${a.clubs.length > 1 ? button("do-later", t("terms.later")) : ""}${button("do-out", t("code.other"))}</div>`, foot(true));
-    if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p><div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting"));
+    if (a.is !== "ready") return page("account", `<h1>${t(a.is === "waiting" ? "waits.h" : "no.h")}</h1><p>${t(a.is === "waiting" ? "waits.p" : "no.p", { club: a.club ?? "", email: a.email })}</p>${terms()}<div class="row">${button("do-refresh", t("waits.b"))}${button("do-out", t("code.other"))}</div>`, foot(a.is !== "waiting" || unaccepted()));
     const clubs = a.clubs;
     const asking = asks();
-    const off = unsaid();
-    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && !d.paired ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc(clubs[0]?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}${asking ? which() : ""}<div>${button("do-out", t("code.other"))}</div>`, foot(off, asking && same !== null));
+    const off = unsaid() || unaccepted();
+    return page("account", `<h1>${t("in.h")}</h1>${clubs.length > 1 && asking ? `<label class="field"><span>${t("in.which")}</span><select class="t" id="club">${clubs.map((c) => `<option value="${esc(c.id)}"${c.id === f.club ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : `<div>${check("ok", esc((clubs.find((c) => c.id === about()) ?? clubs[0])?.name ?? a.club ?? a.email), "", esc(a.email))}</div>`}${terms()}${asking ? which() : ""}<div>${button("do-out", t("code.other"))}</div>`, foot(off, unsaid() && same !== null));
   },
 
   show: () => {
@@ -139,7 +145,7 @@ ${done && p !== null ? `<section class="card"><h2>${t("t.page")}</h2>${p.url ===
     const shown = d.page === null ? "" : `<dt>${t("live.shows")}</dt><dd>${["mats", "tree", "results", "stream"].filter((k) => d.page.show[k]).map((k) => t(`show.${k}`)).join(", ")}</dd>`;
     return page(null, `<div class="row"><h1 class="grow">${t("menu.live")}</h1><span class="pill ${pill[0]}">${t(`pill.${pill[1]}`)}</span></div><p><b>${esc(name)}</b></p>${note}
 <div>${check(d.open && !d.other && !offline && !ended && !down ? "ok" : "wait", t("page"), d.open ? (at === "" ? "" : t("updated", { at })) : t("pill.closed"), d.url === null || !d.open ? "" : `<a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.url)}</a>`)}</div>
-<dl>${shown}<dt>${t("kids.h", { age: d.childAge })}</dt><dd>${t(`kids.${d.children}`)}</dd></dl>`,
+<dl>${shown}<dt>${t("kids.h", { age: d.childAge })}</dt><dd>${t(`kids.${d.children}`)}</dd></dl>${terms()}`,
     `${button("change", t("change"), { off: d.other })}<span class="grow"></span>${d.open ? button("do-close", t("close")) : `${go("test", t("t.short"))}${button("do-open", t("open"), { main: true, off: d.other })}`}`);
   },
 };
@@ -155,7 +161,7 @@ function where() {
   if (!Object.hasOwn(V, want)) return home;
   if (want === "day" && !d.paired) return "start";
   if ((want === "show" || want === "test") && !ready()) return "account";
-  if (want === "show" && unsaid()) return "account";
+  if (want === "show" && (unsaid() || (asks() && unaccepted()))) return "account";
   if (want === "test" && !d.paired) return "show";
   return want;
 }
@@ -183,7 +189,7 @@ async function look() {
     lost++;
   }
   if (d !== null && d.page !== null && !f.filled) Object.assign(f, { show: { ...d.page.show }, children: d.page.children, childAge: d.page.childAge, filled: true });
-  if (d !== null && f.club === "") f.club = d.account.clubs[0]?.id ?? "";
+  if (d !== null && f.club === "") f.club = d.account.owner ?? d.account.clubs[0]?.id ?? "";
   if (d !== null && where() === "show" && agreement === null) void agree();
   if (d !== null && ready() && asks() && ["account", "show"].includes(where()) && sameFor !== sameKey()) await askSame();
   draw();
@@ -223,6 +229,13 @@ async function act(what, body = {}) {
   }
   busy = false;
   await look();
+  // The one place where the club accepts, and then back to the day.
+  if (error === "terms-needed" && where() !== "account") {
+    after = "day";
+    await act("refresh");
+    to("account");
+    return false;
+  }
   if (error === "agreement-changed") agreement = null, (f.agree = false);
   return error === null;
 }
@@ -250,11 +263,10 @@ const CLICK = {
   "do-refresh": () => ((sameFor = ""), act("refresh")),
   "do-club": async () => void ((await act("club", { name: f.name, country: f.country, terms: f.terms })) && (f.terms = false)),
   "do-terms": async () => {
-    await act("terms", { terms: f.terms, club: d.account.asks?.id ?? "" });
+    await act("terms", { terms: f.terms, club: about() });
     // A tick is for one club and one text.
     f.terms = false;
   },
-  "do-later": () => ((f.terms = false), act("later")),
   "do-choose": async () => {
     const first = !d.page?.agreement || f.anew || d.other;
     if (!(await act("choose", { club: f.club, show: f.show, children: f.children, childAge: f.childAge, anew: f.anew, event: first ? f.event : "", ...(first ? { agreed: agreement.version } : {}) }))) return;
