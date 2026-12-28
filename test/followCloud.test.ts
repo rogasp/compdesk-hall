@@ -183,6 +183,15 @@ test("names: an unknown age is a child's, and broken text is mended", () => {
   assert.deepEqual((["first", "full", "none"] as const).map((c) => { const a = read(c).athletes[0]; return [a?.first, a?.last, a?.child]; }), [["Bo", "", true], ["Bo", "Provnamn", true], ["", "", true]]);
 });
 
+test("young: under 18 by the year of birth, or not known; the year itself is never sent", () => {
+  const s = emptyState(0);
+  s.classes[7] = { index: 7, name: "A", mat: 1, group: 0, system: 0, count: 4, table: 0 };
+  for (const [i, born] of [2008, 2009, 2014, 0].entries()) s.athletes[10 + i] = { index: 10 + i, last: "L", first: "F", club: "", country: "", born, category: "A" };
+  const content = reading(s, "full", 2027).classes[0]?.content as { athletes: { child: boolean; young: boolean }[] };
+  assert.deepEqual(content.athletes.map((a) => [a.child, a.young]), [[false, false], [false, true], [true, true], [true, true]]);
+  assert.ok(!/2008|2009|2014|born/.test(JSON.stringify(content)));
+});
+
 test("an empty place is told as empty, and one that is not decided yet as unknown", () => {
   const s = emptyState(0);
   const match = (number: number, first: number, second: number) => ({ category: 7, number, first, second, firstPoints: 0, secondPoints: 0, firstScore: 0, secondScore: 0 });

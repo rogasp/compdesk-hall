@@ -13,7 +13,13 @@ const { d, N, ok, out, quiet, say, sleep, sql, table, until, STATUS } = lab;
 
 const source = path.resolve(process.env.COMPDESK ?? path.resolve(lab.here, "../compdesk"));
 const { chromium } = createRequire(`${source}/package.json`)("@playwright/test");
-const [WAN, CLOUD, DB] = ["hall-follow-wan", "hall-follow-cloud", "compdesk_hall_follow"];
+const [WAN, CLOUD, EDGE, DB] = ["hall-follow-wan", "hall-follow-cloud", "hall-follow-edge", "compdesk_hall_follow"];
+// What stands before the real cloud: of the sign-in, only these are reachable from outside.
+const edge = `const http=require("http");const open=new Set(["code","login","logout","me","application"].map((x)=>"/api/auth/"+x));
+http.createServer((q,r)=>{const p=q.url.split("?")[0];
+if(/^\\/api\\/(admin|dev|auth)(\\/|$)/.test(p)&&!open.has(p)){console.log("REFUSED",q.method,p);r.writeHead(403);return r.end();}
+const u=http.request({host:"${CLOUD}",port:4320,path:q.url,method:q.method,headers:q.headers},(a)=>{r.writeHead(a.statusCode,a.headers);a.pipe(r);});
+u.on("error",()=>{r.writeHead(502);r.end();});q.pipe(u);}).listen(4320);`;
 const [API, LIVE] = ["http://127.0.0.1:4491", "http://127.0.0.1:4493"];
 const MAIL = "trial@example.org";
 const shots = path.join(out, "guide");
@@ -33,6 +39,7 @@ async function startCloud() {
   await d("run", "-d", "--name", CLOUD, "--network", WAN, "-p", "127.0.0.1:4491:4320", "-v", `${source}:/app:ro`, "-w", "/app",
     "-e", "HOST=0.0.0.0", "-e", `DATABASE_URL=postgres://compdesk:compdesk_dev@compdesk-postgres:5432/${DB}`, "-e", "COMPDESK_SECRET=local-trial-secret-not-real-0123456789", "-e", "COMPDESK_DEV_MAIL=log", "-e", `LIVE_URL=${LIVE}`,
     "node:slim", "node", "--import", "./closed/apps/cloud/src/resolveTs.ts", "closed/apps/cloud/src/main.ts");
+  await d("run", "-d", "--name", EDGE, "--network", WAN, "node:slim", "node", "-e", edge);
   await until("the cloud", async () => (await fetch(`${API}/health`)).ok);
 }
 let used = "";
@@ -70,7 +77,7 @@ const press = (id) => page.click(`#${id}:not([disabled])`, { timeout: 15_000 });
 const head = (text, seconds = 25) => page.waitForFunction((t) => document.querySelector("h1")?.textContent.includes(t), text, { timeout: seconds * 1000 });
 const note = (text, seconds = 25) => page.waitForFunction((t) => document.querySelector("main").textContent.includes(t), text, { timeout: seconds * 1000 });
 const signIn = async () => { await page.fill("#email", MAIL); await press("do-code"); await head("Skriv koden"); await page.fill("#code", await code()); await press("do-login"); };
-const hall = () => lab.startHall("--cloud", `http://${CLOUD}:4320`, "--allow-http").then(() => d("network", "connect", WAN, N.hall));
+const hall = () => lab.startHall("--cloud", `http://${EDGE}:4320`, "--allow-http").then(() => d("network", "connect", WAN, N.hall));
 
 let browser;
 try {
@@ -241,6 +248,9 @@ try {
     await page.evaluate(() => (location.hash = "start"));
     await sleep(300);
   }
+  const at = (p) => d("exec", EDGE, "node", "-e", `fetch("http://localhost:4320${p}",{method:"POST"}).then((r)=>console.log(r.status))`);
+  ok("nothing the program needs was closed from outside", !(await d("logs", EDGE)).includes("REFUSED"));
+  ok("the rest of the sign-in is", (await Promise.all(["/api/auth/support", "/api/auth/code/", "/api/admin/auth/code", "/api/dev/mailbox"].map(at))).every((x) => x.trim() === "403"));
   ok("no errors in the browser, nothing too wide", bad.length === 0, bad.slice(0, 6).join(" | "));
 } catch (e) {
   ok("the trial went through", false, String(e?.stack ?? e).slice(0, 900));

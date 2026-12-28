@@ -21,6 +21,9 @@ const ENDED_MS = 60_000;
 const MAX_CLASSES = 50;
 const MAX_BYTES = 1_000_000;
 
+/** Under this age, or of unknown age, everything is deleted 12 months after the competition. */
+const YOUNG_AGE = 18;
+
 /** What the database behind CompDesk can keep, and no longer than it takes. */
 const text = (x: string) => x.replaceAll("\0", "").toWellFormed().slice(0, 200).toWellFormed();
 const winnerOf = (m: Match) => (m.firstPoints === m.secondPoints ? null : m.firstPoints > m.secondPoints ? 1 : 2);
@@ -51,9 +54,11 @@ export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "
         const a = s.athletes[index];
         if (a === undefined) return [];
         const child = isChild(a.born, year, childAge);
-        if (hidden(a)) return [{ id: a.index, first: "", last: "", club: "", country: "", child }];
+        // CompDesk never gets the year of birth, only this.
+        const young = isChild(a.born, year, YOUNG_AGE);
+        if (hidden(a)) return [{ id: a.index, first: "", last: "", club: "", country: "", child, young }];
         const { first, last } = shownName(a, child, children);
-        return [{ id: a.index, first: text(first), last: text(last), club: text(a.club), country: text(a.country), child }];
+        return [{ id: a.index, first: text(first), last: text(last), club: text(a.club), country: text(a.country), child, young }];
       }),
       matches: own.map((m) => {
         const went = course(m);
