@@ -19,7 +19,8 @@ import { emptyState, Follow, type Children, type Idle, type Input, type Match, t
 import { Hidden } from "./hidden.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
-import { matchKey, Program, Refused } from "./program.ts";
+import { matchKey, Program, Refused, sheetOf } from "./program.ts";
+import { Pools } from "./pools.ts";
 import { Recorder, type Report } from "./report.ts";
 import { readFile, replaceFile, type Pairing } from "./store.ts";
 
@@ -60,6 +61,7 @@ export class Listening {
   private last: (Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">) | null = null;
   private sentAs: Reading | null = null;
   program: Program | null = null;
+  readonly pools = new Pools((klass, page) => (this.program === null ? Promise.reject(new Error("no program")) : sheetOf(this.program.address, klass, page, this.options.ports?.questions)));
   /** A strip may look different now. */
   onChange: () => void = () => {};
   private readonly recorder = new Recorder();
@@ -91,6 +93,7 @@ export class Listening {
     this.dark.onDisk = () => this.here("DISK-1", true);
     this.dark.onChange = () => this.onChange();
     this.hidden.onChange = () => this.hid();
+    this.pools.onChange = () => this.send();
     this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
     this.bound = new Bound(options.data);
@@ -244,6 +247,7 @@ export class Listening {
     const s = this.core.state;
     const p = this.pairing;
     if (this.cloud === null || p === null) return;
+    void this.pools.look(s).then(() => this.here("JS-9", this.pools.unread));
     // The class list is read last of all when a competition is opened: without one there is nothing to compare.
     if (Object.keys(s.classes).length === 0) return;
     const same = !this.bound.isFor(p.eventId) || this.bound.isSame(s);
@@ -261,8 +265,9 @@ export class Listening {
   }
   private send(): void {
     if (this.cloud === null || this.pairing === null || this.last === null || this.other) return;
-    const { info } = this.last;
-    this.sentAs = reading(this.last, this.core.children, info.year ?? new Date().getFullYear(), this.core.childAge, (a) => this.hidden.isHidden(a, info));
+    const last = this.last;
+    const { info } = last;
+    this.sentAs = reading(this.last, this.core.children, info.year ?? new Date().getFullYear(), this.core.childAge, (a) => this.hidden.isHidden(a, info), (k) => this.pools.places(last, k));
     this.cloud.read(this.sentAs);
   }
   /** False = the live page may still show the names as they were before. */

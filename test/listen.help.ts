@@ -67,6 +67,7 @@ export class FakeProgram {
   constructor(people: (Who & { born: number })[]) {
     this.tables = {
       info: [["item", "value"], ["Date", "2027-03-20"], ["NumTatamis", "1"]],
+      ages: [["agetext", "flags", "weighttext"]],
       classes: [["index", "category", "tatami", "group", "system", "numcomp", "table"], ["10001", "Trial A8", "1", "1", "0", String(people.length), "0"]],
       athletes: [["index", "last", "first", "club", "country", "birthyear", "category"], ...people.map((p, i) => [String(i + 1), p.last, p.first, p.club ?? "", "SWE", String(p.born), "Trial A8"])],
       matches: [["category", "number", "blue", "white", "blue_score", "white_score", "blue_points", "white_points"]],

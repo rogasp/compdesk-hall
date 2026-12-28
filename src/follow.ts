@@ -12,11 +12,11 @@ import type { News } from "./program.ts";
 import type { Label, Named } from "./wire.ts";
 
 /** `name` and `date` as JudoShiai has them; missing until it has been asked. */
-export type Info = { year: number | null; mats: number; yuko: boolean; name?: string; date?: string };
-export type Klass = { index: number; name: string; mat: number; group: number; system: number; count: number; table: number };
-export type Athlete = { index: number; last: string; first: string; club: string; country: string; born: number; category: string };
+export type Info = { year: number | null; mats: number; yuko: boolean; name?: string; date?: string; /** What decides a pool, as JudoShiai has it (places.ts). */ settings?: Record<string, string> };
+export type Klass = { index: number; name: string; mat: number; group: number; system: number; count: number; table: number; /** A team event; which of its own settings it uses. Missing: not read. */ team?: boolean; own?: number };
+export type Athlete = { index: number; last: string; first: string; club: string; country: string; born: number; category: string; /** Only to part equal athletes, as JudoShiai does. Never sent anywhere. */ weight?: number; /** Shut out by hansoku-make. */ out?: boolean };
 /** "first" is called first and has the white row. 0 = not known yet. */
-export type Match = { category: number; number: number; first: number; second: number; firstScore: number; secondScore: number; firstPoints: number; secondPoints: number };
+export type Match = { category: number; number: number; first: number; second: number; firstScore: number; secondScore: number; firstPoints: number; secondPoints: number; seconds?: number };
 export type Queued = { category: string; number: number; first: Named; second: Named };
 export type Changes<T> = { changed: T[]; gone: string[] };
 

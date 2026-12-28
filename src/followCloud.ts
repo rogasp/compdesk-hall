@@ -7,7 +7,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { call, CloudError } from "./cloud.ts";
-import { CHILD_AGE, isChild, NOBODY, shownName, type Athlete, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
+import { CHILD_AGE, isChild, NOBODY, shownName, type Athlete, type Children, type Fault, type Klass, type Match, type Snapshot } from "./follow.ts";
+import { poolOrders, type Place } from "./places.ts";
 import type { Pairing } from "./store.ts";
 import { unpackScore } from "./wire.ts";
 
@@ -26,8 +27,13 @@ const winnerOf = (m: Match) => (m.firstPoints === m.secondPoints ? null : m.firs
 export type Sent = { class: number; digest: string; content: unknown };
 export type Reading = { classes: Sent[]; mats: { mat: number; next: { class: number; number: number }[] }[] };
 
+/** Only when it does not matter what JudoShiai works with. */
+function certain(s: Pick<Snapshot, "athletes" | "matches" | "info">, k: Klass): Place[] | null | undefined {
+  const all = poolOrders(s.info, k, Object.values(s.matches).filter((m) => m.category === k.index), s.athletes);
+  return all === undefined ? undefined : all?.length === 1 ? (all[0]?.places ?? null) : null;
+}
 /** Every class with its athletes and matches, the names of children already shortened. */
-export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "queue">, children: Children, year: number, childAge = CHILD_AGE, hidden: (a: Athlete) => boolean = () => false): Reading {
+export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">, children: Children, year: number, childAge = CHILD_AGE, hidden: (a: Athlete) => boolean = () => false, pool: (k: Klass) => Place[] | null | undefined = (k) => certain(s, k)): Reading {
   const matches = new Map<number, Match[]>();
   for (const m of Object.values(s.matches)) matches.set(m.category, [...(matches.get(m.category) ?? []), m]);
   const entered = new Map<string, number[]>();
@@ -37,6 +43,7 @@ export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "
   const classes = Object.values(s.classes).sort((a, b) => a.index - b.index).map((c) => {
     const own = (matches.get(c.index) ?? []).sort((a, b) => a.number - b.number);
     const who = new Set([...(entered.get(c.name) ?? []), ...own.flatMap((m) => [m.first, m.second])]);
+    const places = pool(c);
     const content = {
       class: c.index, name: text(c.name), mat: c.mat, group: c.group, system: c.system, table: c.table, count: c.count, childAge,
       athletes: [...who].sort((a, b) => a - b).flatMap((index) => {
@@ -52,6 +59,7 @@ export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "
         winner: winnerOf(m), points: Math.max(m.firstPoints, m.secondPoints),
         firstScore: unpackScore(m.firstScore), secondScore: unpackScore(m.secondScore),
       })),
+      ...(places === undefined ? {} : { places }),
     };
     return { class: c.index, digest: createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 32), content };
   });

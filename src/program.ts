@@ -7,6 +7,7 @@
 import http from "node:http";
 import type { Code } from "./faults.ts";
 import type { Athlete, Changes, Info, Klass, Match, Queued } from "./follow.ts";
+import { SETTINGS } from "./places.ts";
 
 export const QUESTION_PORT = 8088;
 const MATCHES_MS = 1_000;
@@ -17,10 +18,11 @@ const ANSWER_MS = 12_000;
 const MAX_ANSWER = 32 * 1024 * 1024;
 
 export const QUESTIONS = {
-  info: `select item, value from info where item in ('Competition','Date','NumTatamis','Rules2017','Rules2018')`,
-  classes: `select "index", category, tatami, "group", system, numcomp, "table" from categories where deleted&1=0`,
-  athletes: `select "index", last, first, club, country, birthyear, category from competitors where deleted&1=0`,
-  matches: `select category, number, blue, white, blue_score, white_score, blue_points, white_points from matches where deleted&1=0`,
+  info: `select item, value from info where item in ('Competition','Date','NumTatamis',${SETTINGS.map((x) => `'${x}'`).join(",")})`,
+  classes: `select "index", category, tatami, "group", system, numcomp, "table", deleted from categories where deleted&1=0`,
+  athletes: `select "index", last, first, club, country, birthyear, category, weight, deleted from competitors where deleted&1=0`,
+  ages: `select agetext, flags, weighttext from catdef`,
+  matches: `select category, number, blue, white, blue_score, white_score, blue_points, white_points, "time" from matches where deleted&1=0`,
 } as const;
 
 export class Refused extends Error {
@@ -79,6 +81,25 @@ export function ask(address: string, body: Record<string, unknown>, port = QUEST
   });
 }
 
+/** JudoShiai's own picture of a class, as its web pages show it. Nothing is changed by it. */
+export function sheetOf(address: string, klass: number, page: number, port = QUESTION_PORT): Promise<Buffer> {
+  return new Promise((done, fail) => {
+    const req = http.get({ host: address, port, path: `/web?op=5&c=${String(klass)}&s=0&p=${String(page)}`, agent: false, timeout: ANSWER_MS }, (res) => {
+      const parts: Buffer[] = [];
+      let size = 0;
+      res.on("data", (d: Buffer) => {
+        size += d.length;
+        if (size > MAX_ANSWER) req.destroy();
+        else parts.push(d);
+      });
+      res.on("error", fail);
+      res.on("end", () => (res.statusCode === 200 ? done(Buffer.concat(parts)) : fail(new Refused("JS-5"))));
+    });
+    req.on("timeout", () => req.destroy(new Refused("JS-7")));
+    req.on("error", fail);
+  });
+}
+
 type Row = Record<string, string>;
 export function rowsOf(answer: unknown, columns: readonly string[]): Row[] {
   if (!Array.isArray(answer)) throw new Refused("JS-5", "NO_TABLE");
@@ -89,11 +110,23 @@ export function rowsOf(answer: unknown, columns: readonly string[]): Row[] {
 const n = (r: Row, k: string) => Number(r[k] ?? 0) || 0;
 const s = (r: Row, k: string) => r[k] ?? "";
 
-const readClass = (r: Row): Klass => ({ index: n(r, "index"), name: s(r, "category"), mat: n(r, "tatami"), group: n(r, "group"), system: n(r, "system"), count: n(r, "numcomp"), table: n(r, "table") });
-const readAthlete = (r: Row): Athlete => ({ index: n(r, "index"), last: s(r, "last"), first: s(r, "first"), club: s(r, "club"), country: s(r, "country"), born: n(r, "birthyear"), category: s(r, "category") });
+/** JudoShiai finds a class's age group by the text before its limit; the limit tells men and women apart. */
+function ageFlags(name: string, ages: readonly Row[]): number {
+  const cut = name.lastIndexOf("-") >= 0 ? name.lastIndexOf("-") : name.lastIndexOf("+");
+  const text = cut < 0 ? name : name.slice(0, cut);
+  const mine = ages.filter((r) => s(r, "agetext") === text);
+  const men = mine.filter((r) => (n(r, "flags") & 1) !== 0), women = mine.filter((r) => (n(r, "flags") & 3) === 2);
+  if (men.length > 0 && women.length > 0) {
+    if (cut < 0) return 0;
+    return n((men.some((r) => s(r, "weighttext") === name.slice(cut)) ? men : women)[0] ?? {}, "flags");
+  }
+  return n(men[0] ?? women[0] ?? {}, "flags");
+}
+const readClass = (ages: readonly Row[]) => (r: Row): Klass => ({ team: (n(r, "deleted") & 12) !== 0, own: ageFlags(s(r, "category"), ages) & ~3, index: n(r, "index"), name: s(r, "category"), mat: n(r, "tatami"), group: n(r, "group"), system: n(r, "system"), count: n(r, "numcomp"), table: n(r, "table") });
+const readAthlete = (r: Row): Athlete => ({ index: n(r, "index"), last: s(r, "last"), first: s(r, "first"), club: s(r, "club"), country: s(r, "country"), born: n(r, "birthyear"), category: s(r, "category"), weight: n(r, "weight"), out: (n(r, "deleted") & 2) !== 0 });
 const readMatch = (r: Row): Match => ({
   category: n(r, "category"), number: n(r, "number"), first: n(r, "blue"), second: n(r, "white"),
-  firstScore: n(r, "blue_score"), secondScore: n(r, "white_score"), firstPoints: n(r, "blue_points"), secondPoints: n(r, "white_points"),
+  firstScore: n(r, "blue_score"), secondScore: n(r, "white_score"), firstPoints: n(r, "blue_points"), secondPoints: n(r, "white_points"), seconds: n(r, "time"),
 });
 function readQueue(answer: unknown): Queued[] {
   if (!Array.isArray(answer)) throw new Refused("JS-5", "NO_QUEUE");
@@ -200,6 +233,7 @@ export class Program {
     return {
       year: year === undefined ? null : Number(year), mats: Number(info["NumTatamis"] ?? 0) || 0, yuko: info["Rules2017"] !== "1" && info["Rules2018"] !== "1",
       name: info["Competition"] ?? "", date: info["Date"] ?? "",
+      settings: Object.fromEntries(SETTINGS.flatMap((k) => (info[k] === undefined ? [] : [[k, info[k]]]))),
     };
   }
 
@@ -214,7 +248,8 @@ export class Program {
       this.open = open;
       this.tell({ k: "info", info });
       if (Date.now() - this.rest >= REST_MS) {
-        const classes = (await this.table("classes", ["index", "category", "tatami"])).map(readClass);
+        const ages = await this.table("ages", ["agetext", "flags", "weighttext"]);
+        const classes = (await this.table("classes", ["index", "category", "tatami"])).map(readClass(ages));
         this.mats = [...new Set(classes.map((c) => c.mat))].filter((m) => m > 0).sort((a, b) => a - b);
         const c = this.classes.news(classes);
         this.tell(c && { k: "classes", ...c });
