@@ -60,8 +60,11 @@ try {
   await sleep(800);
   ok("dark while the clock and the score run", (await isDark()) && /DELTAGARE/i.test(await page.innerText("body")));
   const seen = (await page.evaluate(() => window.seen)).slice(from);
-  const names = others.map((p) => p.last.toUpperCase());
-  ok(`no hidden name in any of ${seen.length} pictures`, !seen.some((x) => names.some((n) => x.toUpperCase().includes(n))), seen.join("\n"));
+  // The clubs are taken away first: the made-up club Dojo Påhittet has the made-up name PÅHITT in it.
+  const clubs = [...new Set((await sql("select club, last from competitors")).map(([club]) => club.toUpperCase()))].filter(Boolean).sort((x, y) => y.length - x.length);
+  const bare = (x) => clubs.reduce((t, c) => t.replaceAll(c, ""), x.toUpperCase());
+  const names = others.flatMap((p) => [p.last, p.first]).filter(Boolean).map((n) => n.toUpperCase());
+  ok(`no hidden name in any of ${seen.length} pictures`, !seen.some((x) => names.some((n) => bare(x).includes(n))), seen.join("\n"));
   ok("never a hidden person in the light", !seen.some((x) => x.startsWith("LIGHT") && /DELTAGARE/i.test(x)), seen.join("\n"));
 
   // The timer's computer goes away and comes back.
