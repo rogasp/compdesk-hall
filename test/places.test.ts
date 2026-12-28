@@ -98,7 +98,7 @@ void test("the cloud gets the places and nothing that decided them", () => {
   const s = five({ KeepLosersPoints: "0" });
   const content = reading(s, "full", 2026).classes[0]?.content as { places: unknown };
   assert.deepEqual(content.places, NEW.map((athlete, i) => ({ place: i + 1, athlete })));
-  assert.doesNotMatch(JSON.stringify(content), /weight|seconds|settings|30018/);
+  assert.doesNotMatch(JSON.stringify(content), /weight|settings|30018/);
   Object.assign(s.classes[7] ?? {}, { system: 4 });
   assert.ok(!("places" in (reading(s, "full", 2026).classes[0]?.content as object)));
 });

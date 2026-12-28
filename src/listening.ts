@@ -20,6 +20,7 @@ import { Hidden } from "./hidden.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
 import { matchKey, Program, Refused, sheetOf } from "./program.ts";
+import { Courses, type Course } from "./course.ts";
 import { Pools } from "./pools.ts";
 import { Recorder, type Report } from "./report.ts";
 import { readFile, replaceFile, type Pairing } from "./store.ts";
@@ -46,6 +47,8 @@ const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 const PAIRING = "follow-pairing.json";
 const CHOSEN = "follow-choices.json";
+/** How each match went, without names. */
+const COURSES = "follow-courses.json";
 
 /** `live`: the live page is open, so the results are there. */
 export type ScreenView = StripView | ({ phase: "idle"; name?: string; live?: boolean } & Idle);
@@ -59,6 +62,7 @@ export class Listening {
   readonly hidden: Hidden;
   /** The last that belonged together, so that a person can be hidden also while JudoShiai is off. */
   private last: (Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">) | null = null;
+  private readonly courses: Courses;
   private sentAs: Reading | null = null;
   program: Program | null = null;
   readonly pools = new Pools((klass, page) => (this.program === null ? Promise.reject(new Error("no program")) : sheetOf(this.program.address, klass, page, this.options.ports?.questions)));
@@ -93,6 +97,22 @@ export class Listening {
     this.dark.onDisk = () => this.here("DISK-1", true);
     this.dark.onChange = () => this.onChange();
     this.hidden.onChange = () => this.hid();
+    let had: Course[] = [];
+    try {
+      had = readFile<Course[]>(options.data, COURSES) ?? [];
+    } catch {
+      // Not whole: the cloud keeps those it has.
+    }
+    this.courses = new Courses(had);
+    this.courses.onKept = () => {
+      try {
+        replaceFile(options.data, COURSES, this.courses.kept);
+      } catch {
+        this.here("DISK-1", true);
+      }
+      // Sent with the next whole reading, never in the middle of one.
+      this.news = true;
+    };
     this.pools.onChange = () => this.send();
     this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
@@ -169,6 +189,7 @@ export class Listening {
       this.recorder.before(next, this.core.state);
       const out = this.core.take(next);
       this.recorder.after(next, out);
+      if (!this.other) this.courses.take(next, this.core.state);
       // Known before the first match of another competition has been read.
       if (next.k === "info" && this.pairing !== null && this.bound.isFor(this.pairing.eventId) && !this.bound.isNamed(next.info)) this.here("JS-8", true);
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
@@ -267,7 +288,7 @@ export class Listening {
     if (this.cloud === null || this.pairing === null || this.last === null || this.other) return;
     const last = this.last;
     const { info } = last;
-    this.sentAs = reading(this.last, this.core.children, info.year ?? new Date().getFullYear(), this.core.childAge, (a) => this.hidden.isHidden(a, info), (k) => this.pools.places(last, k));
+    this.sentAs = reading(this.last, this.core.children, info.year ?? new Date().getFullYear(), this.core.childAge, (a) => this.hidden.isHidden(a, info), (k) => this.pools.places(last, k), (m) => this.courses.of(info, m));
     this.cloud.read(this.sentAs);
   }
   /** False = the live page may still show the names as they were before. */

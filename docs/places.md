@@ -18,7 +18,8 @@ program reads those and works the order out in the same way as JudoShiai 4.3.1 t
 - **Settings of a class** (`CatOpts`) go before those of the competition.
 - **Cannot tell:** a setting that is missing, or a team event. Then no places are
   sent, never a guess.
-- Only athlete and place leave the hall computer: no weight, time or setting.
+- Of this only athlete and place leave the hall computer: no weight and no setting.
+  The time of a match is sent since S2.55, for the results page (`docs/course.md`).
 
 ## Checked when a pool is finished
 

@@ -8,6 +8,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { call, CloudError } from "./cloud.ts";
 import { CHILD_AGE, isChild, NOBODY, shownName, type Athlete, type Children, type Fault, type Klass, type Match, type Snapshot } from "./follow.ts";
+import { LONGEST, type Event } from "./course.ts";
 import { poolOrders, type Place } from "./places.ts";
 import type { Pairing } from "./store.ts";
 import { unpackScore } from "./wire.ts";
@@ -33,7 +34,7 @@ function certain(s: Pick<Snapshot, "athletes" | "matches" | "info">, k: Klass): 
   return all === undefined ? undefined : all?.length === 1 ? (all[0]?.places ?? null) : null;
 }
 /** Every class with its athletes and matches, the names of children already shortened. */
-export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">, children: Children, year: number, childAge = CHILD_AGE, hidden: (a: Athlete) => boolean = () => false, pool: (k: Klass) => Place[] | null | undefined = (k) => certain(s, k)): Reading {
+export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">, children: Children, year: number, childAge = CHILD_AGE, hidden: (a: Athlete) => boolean = () => false, pool: (k: Klass) => Place[] | null | undefined = (k) => certain(s, k), course: (m: Match) => { corrected: boolean; events: Event[] } | null = () => null): Reading {
   const matches = new Map<number, Match[]>();
   for (const m of Object.values(s.matches)) matches.set(m.category, [...(matches.get(m.category) ?? []), m]);
   const entered = new Map<string, number[]>();
@@ -54,11 +55,16 @@ export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "
         const { first, last } = shownName(a, child, children);
         return [{ id: a.index, first: text(first), last: text(last), club: text(a.club), country: text(a.country), child }];
       }),
-      matches: own.map((m) => ({
+      matches: own.map((m) => {
+        const went = course(m);
+        return {
         number: m.number, first: known(m.first), second: known(m.second),
         winner: winnerOf(m), points: Math.max(m.firstPoints, m.secondPoints),
         firstScore: unpackScore(m.firstScore), secondScore: unpackScore(m.secondScore),
-      })),
+        ...(winnerOf(m) !== null && (m.seconds ?? 0) > 0 && (m.seconds ?? 0) <= LONGEST ? { seconds: m.seconds } : {}),
+        ...(went === null ? {} : { course: went }),
+        };
+      }),
       ...(places === undefined ? {} : { places }),
     };
     return { class: c.index, digest: createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 32), content };
