@@ -27,7 +27,7 @@ plain text each time.
 
 ## What it exposes
 
-**Port 4382 is open to everyone on the hall's network.** It also gives the template and pictures a mat uses now. It has to be: the stream
+**Port 4382 is open to everyone on the hall's network.** It also gives the template and pictures a mat uses now, and whether the picture is dark, never why. It has to be: the stream
 computer is another computer. There is no login. It gives, for each mat:
 
 - the names of the two athletes, their clubs, the category, the score, the clock
@@ -99,6 +99,31 @@ on, and the newest state is sent when it is back. While JudoShiai is off or has 
 competition open, CompDesk keeps what it has.
 
 The pairing is kept in `follow-pairing.json` in the data folder, readable by the same user only.
+
+## Hide a person, and darken the stream
+
+**Hide a person** (`/hide`): the person is shown as "Participant", without name, club and country, on
+the strip, the live page, the brackets and in the results. The opponent and the score are as usual. The
+list is kept in `hidden.json` in the data folder, readable by the same user only. It is never sent, no
+reason is asked for, and neither the log nor an error report has the name. A person is known by name,
+and by JudoShiai's number within the same competition. Everyone with the same first and last name is
+hidden. With somebody hidden, a name on a timer that is not in JudoShiai's list is not shown either.
+If the list cannot be read, nobody's name is shown (HIDE-1).
+
+**Darken the stream**, for each mat, on the first page and under `/details`: for the rest of the match,
+until further notice, or by itself when a hidden person is on the mat. Only the video goes dark. The
+score is in front of it as usual. The dark picture is a part of the strip's page, so the strip must be
+above the camera in OBS.
+
+- "The rest of the match" ends when a match with other names is loaded in JudoTimer. If the same two meet
+  again at once with the same colours, it stays dark until you show it.
+- It is kept in `dark.json`, so it stays dark when the signal is lost, when this program stops, and
+  when it starts again. If the file cannot be read, every mat is dark until you show it.
+- To show the picture while a hidden person is on the mat takes an extra yes, for that match only.
+
+This is a help, not full protection, and the organiser is responsible. The screens in the hall,
+JudoShiai's lists and the sound are not changed. If the strip is taken away in OBS, or OBS is started
+while this program is off, the video is seen. What the live page showed before may have been seen.
 
 ## The strip
 

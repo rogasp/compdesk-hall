@@ -121,7 +121,7 @@ export class Guide {
         classes: Object.keys(s.classes).length, athletes: Object.keys(s.athletes).length,
         matches: all.length, done: all.filter((m) => m.firstPoints + m.secondPoints > 0).length,
       },
-      mats: this.hall.core.mats.map((mat) => ({ mat, address: s.boards[mat]?.address ?? null, up: s.boards[mat]?.link === "up" && !faults.some((f) => f.mat === mat) })),
+      mats: this.hall.core.mats.map((mat) => ({ mat, address: s.boards[mat]?.address ?? null, up: s.boards[mat]?.link === "up" && !faults.some((f) => f.mat === mat), dark: this.hall.dark.of(mat) })),
       faults: faults.map(({ code, mat }) => ({ code, mat })),
       account: {
         email: this.me?.email ?? this.asked,

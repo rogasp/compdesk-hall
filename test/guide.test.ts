@@ -213,6 +213,29 @@ test("tests for real, then publishes; a missing timer does not stop it", async (
   assert.deepEqual((await run())[0], "JS-5");
 });
 
+test("a person who is hidden loses the name in CompDesk too, also while JudoShiai is off", async (t) => {
+  const x = await hall(t);
+  await ready(x);
+  const kept = () => JSON.stringify([...x.cloud.classes.values()]);
+  assert.match(kept(), /PROVNAMN3/);
+  x.program.close();
+  await until(() => x.h.core.state.program.link !== "ok", 8000);
+  const post = async (what: string, body: Json) => ((await (await fetch(`${x.url}/hide/${what}`, { method: "POST", headers: { origin: x.url }, body: JSON.stringify(body) })).json()) as { error: string | null }).error;
+  const page = async () => (await (await fetch(`${x.url}/hide.json?q=namn3`)).json()) as { told: boolean; found: { index: number; last: string; first: string }[]; people: { id: number; last: string; first: string }[] };
+  const [person] = (await page()).found;
+  x.cloud.down = true;
+  assert.equal(await post("add", { ...person }), null);
+  assert.equal((await page()).told, false);
+  assert.match(kept(), /PROVNAMN3/);
+  x.cloud.down = false;
+  await until(() => x.h.told, 12_000);
+  assert.equal((await page()).told, true);
+  assert.doesNotMatch(kept(), /PROVNAMN3/);
+  assert.match(kept(), /PROVNAMN4/);
+  assert.equal(await post("show", { ...(await page()).people[0] }), null);
+  await until(() => kept().includes("PROVNAMN3"));
+});
+
 test("another competition is neither shown nor sent, also after a restart, and the right one goes on", async (t) => {
   const x = await hall(t);
   await ready(x);

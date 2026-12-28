@@ -11,6 +11,8 @@ const W = WORDS[lang] ?? WORDS.en;
 document.documentElement.lang = lang in WORDS ? lang : "en";
 if (query.has("preview")) document.body.classList.add("preview");
 const mat = location.pathname.split("/")[2];
+document.querySelector("#dark p").textContent = W.dark;
+const nameOf = (s, colour) => s.name ?? (s.hidden ? W.hidden : W[colour]);
 
 /** el("div.a.b", child, child): text is always set as text. */
 const el = (spec, ...children) => {
@@ -39,7 +41,7 @@ function strip(v, live) {
     const cells = ["ippon", "waza-ari", ...(v.yuko ? ["yuko"] : [])].map((k, i) => ({ i, value: el("b.d", "0"), k }));
     parts[key] = { cells, cards: el("div.cards") };
     parts[key].box = el(`div.half.${colour}`,
-      el("div.who", el("span.name.d.cut", v[key].name ?? W[colour]), v[key].club ? el("span.club.cut", v[key].club) : null),
+      el("div.who", el("span.name.d.cut", nameOf(v[key], colour)), v[key].club ? el("span.club.cut", v[key].club) : null),
       ...(live ? [parts[key].cards, el("div.cells", ...cells.map((c) => el("div.cell", el("small", c.k[0].toUpperCase()), c.value)))] : []));
     return parts[key].box;
   };
@@ -62,10 +64,10 @@ function strip(v, live) {
 /** The next match, or one that waits for an athlete's rest time. */
 function next(v) {
   const tag = el("span.tag", `${W.next} · ${W.mat} ${mat}`);
-  const card = (s, colour) => el(`div.card.${colour}`, el("span.n.d", s.name ?? W[colour]), s.club ? el("span.c", s.club) : null);
+  const card = (s, colour) => el(`div.card.${colour}`, el("span.n.d", nameOf(s, colour)), s.club ? el("span.c", s.club) : null);
   show(el("div.next", tag, el("span.cat.d", v.category), el("div.pair", card(v.first, "white"), card(v.second, "blue"))));
   if (v.phase !== "rest") return;
-  const who = v.side === 1 ? v.first.name ?? W.white : v.second.name ?? W.blue;
+  const who = v.side === 1 ? nameOf(v.first, "white") : nameOf(v.second, "blue");
   fill = (n) => set(tag, `${W.rest}${n.clock === null ? "" : ` ${time(n.clock)}`} · ${who}`);
 }
 function win(v) {
@@ -81,7 +83,7 @@ function win(v) {
   const colour = v.side === 1 ? "white" : "blue";
   show(el(v.side === 1 ? "div.win" : "div.win.b", el("i.b1"), el("i.b2"), el("i.r1"), el("i.r2"), ...confetti,
     el("div.mid", el("div.box", el(how.length > 14 ? "span.how.d.long" : "span.how.d", how),
-      el("div.line", el("span.n.d", v.winner.name ?? W[colour]), v.winner.name ? el("span.chip", W[colour]) : null),
+      el("div.line", el("span.n.d", nameOf(v.winner, colour)), v.winner.name || v.winner.hidden ? el("span.chip", W[colour]) : null),
       el("span.won", [W.winner, v.winner.club].filter(Boolean).join(" · "))))));
 }
 
@@ -127,6 +129,7 @@ function leave() {
   scene = null;
 }
 function draw(v) {
+  document.body.classList.toggle("full", v.phase === "next" || v.phase === "rest" || v.phase === "win" || v.phase === "pause");
   const key = v.look;
   if (key !== undefined && template?.key !== key && asked !== key && performance.now() > askAgain) void ask(key);
   // Not here yet: what was drawn before stays for that moment.
@@ -164,6 +167,8 @@ const source = new EventSource(`/mat/${mat}/live`);
 source.onmessage = (e) => {
   heard = performance.now();
   last = JSON.parse(e.data);
+  // Only the hall program itself lights the picture up again: silence never does.
+  document.body.classList.toggle("dark", last.dark === true);
   draw(last);
 };
 source.addEventListener("beat", () => {

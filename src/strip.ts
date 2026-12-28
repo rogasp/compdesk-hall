@@ -17,7 +17,7 @@ const MAX_PAGES = 64;
 const MAX_WAITING = 64 * 1024;
 
 const FILES = { ...files("strip.js", "strip.css", "stage.js", "stage.css", "template.js", "words.js"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>CompDesk stream strip</title><link rel="stylesheet" href="/strip.css"><link rel="stylesheet" href="/stage.css"><body><script type="module" src="/strip.js"></script></body></html>`;
+const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>CompDesk stream strip</title><link rel="stylesheet" href="/strip.css"><link rel="stylesheet" href="/stage.css"><body><div id="dark"><p></p></div><script type="module" src="/strip.js"></script></body></html>`;
 const HEAD = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
@@ -35,9 +35,11 @@ export class Strip {
   private readonly timer: NodeJS.Timeout;
 
   private readonly looks: Looks | null;
+  private readonly dark: (mat: number) => boolean;
 
-  constructor(view: (mat: number) => StripView, looks: Looks | null = null) {
+  constructor(view: (mat: number) => StripView, looks: Looks | null = null, dark: (mat: number) => boolean = () => false) {
     this.view = view;
+    this.dark = dark;
     this.looks = looks;
     this.server = hallOnly(http.createServer((req, res) => this.answer(req, res)));
     this.server.maxConnections = MAX_PAGES * 2;
@@ -63,7 +65,7 @@ export class Strip {
   /** What the page shows, and which template it is drawn with. */
   private text(mat: number): string {
     const l = this.looks?.of(mat);
-    const view = l?.paused === true ? { phase: "pause" } : this.view(mat);
+    const view = { ...(l?.paused === true ? { phase: "pause" } : this.view(mat)), ...(this.dark(mat) ? { dark: true } : {}) };
     return JSON.stringify(l?.look == null ? view : { ...view, look: l.look });
   }
   /** Something may have changed: sends it at once if it did. */
@@ -95,7 +97,7 @@ export class Strip {
     if (look !== null) return void res.writeHead(200, { ...HEAD, "content-type": "application/json" }).end(look);
     const m = /^\/mat\/([1-9]\d?)(\/live)?$/.exec(url);
     if (m === null) return no(404, "not found");
-    if (m[2] === undefined) return void res.writeHead(200, { ...HEAD, "content-type": "text/html; charset=utf-8" }).end(PAGE);
+    if (m[2] === undefined) return void res.writeHead(200, { ...HEAD, "content-type": "text/html; charset=utf-8" }).end(this.dark(Number(m[1])) ? PAGE.replace("<body>", '<body class="dark">') : PAGE);
     if (this.pages.size >= MAX_PAGES) return no(503, "too many pages");
     const mat = Number(m[1]);
     res.writeHead(200, { ...HEAD, "content-type": "text/event-stream" });

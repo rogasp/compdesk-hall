@@ -83,7 +83,8 @@ export const shownName = (p: { first: string; last: string }, child: boolean, ch
   !child || children === "full" ? { first: p.first.trim(), last: p.last.trim() } : { first: children === "first" ? p.first.trim() : "", last: "" };
 
 type Method = "ippon" | "hansoku-make" | "score" | "golden-score" | "hantei";
-export type Side = { name: string | null; club: string; country: string };
+/** `hidden`: the organiser has chosen not to show who it is. */
+export type Side = { name: string | null; club: string; country: string; hidden?: true };
 export type StripView =
   | { phase: "none" }
   | { phase: "lost" | "next"; category: string; first: Side; second: Side }
@@ -137,6 +138,8 @@ export class Follow {
   /** The organiser can change both during the day. */
   children: Children;
   childAge = CHILD_AGE;
+  /** Whom the organiser has hidden. Not a part of the state: no report and no replay knows of it. */
+  hides: { isHidden: (a: Athlete, info: Info) => boolean; mayBe: (p: Named) => boolean; careful: boolean } = { isHidden: () => false, mayBe: () => false, careful: false };
   constructor(children: Children, state: Snapshot) {
     this.children = children;
     this.state = state;
@@ -312,8 +315,20 @@ export class Follow {
     return (this.state.queue[mat] ?? []).find((q) => sameName(m.first, q.first) && sameName(m.second, q.second)) ?? null;
   }
 
+  /** Everyone it can be: the timer's text may be cut. */
+  private known = (p: Named) => Object.values(this.state.athletes).filter((a) => sameName(p, a));
+  private hidden = (p: Named, known: readonly Athlete[]) => this.hides.mayBe(p) || known.some((a) => this.hides.isHidden(a, this.state.info));
+  /** The match the timer has loaded, and if a hidden person is in it. Null = none with two names. */
+  loaded(mat: number): { match: string[]; hidden: boolean } | null {
+    const m = this.state.boards[mat]?.match;
+    if (m == null || blank(m.first) || blank(m.second)) return null;
+    const who = [m.first, m.second];
+    return { match: [m.category, ...who.flatMap((p) => [p.last, p.first])], hidden: who.some((p) => this.hidden(p, this.known(p))) };
+  }
+
   private side(p: Named, t: number): Side {
-    const known = Object.values(this.state.athletes).filter((a) => sameName(p, a));
+    const known = this.known(p);
+    if (this.hidden(p, known) || (this.hides.careful && known.length === 0)) return { name: null, club: "", country: "", hidden: true };
     const year = this.state.info.year ?? new Date(t).getFullYear();
     const child = known.length === 0 || known.some((a) => isChild(a.born, year, this.childAge));
     const shown = shownName(known[0] ?? p, child, this.children);

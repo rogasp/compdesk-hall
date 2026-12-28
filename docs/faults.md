@@ -24,6 +24,7 @@ The status page, the check of the hall and the log use these codes. Made from `s
 | TIMER-8 | A JudoTimer was found that does not say which mat it is for. | Choose the mat in that JudoTimer's own menu, also if it was given when the timer was started. You can also type the timer's address under Settings. |
 | STRIP-1 | The stream pages could not start: another program on this computer uses their port. | Close the other program, or start this one with another --strip-port. |
 | DISK-1 | This computer cannot save files for the program. | Free some space on the disk, and see that the program may write in its data folder. |
+| HIDE-1 | The list of hidden persons cannot be read. Nobody's name is shown until you have looked at it. | Open Hide a person on this page and make the list again. |
 | NET-2 | There is no internet here. | The stream strip works without it. |
 | CLOUD-2 | The pairing with CompDesk has ended. | Make a new pairing code for the competition in CompDesk and type it on this page. The stream strip works without it. |
 | CLOUD-3 | The competition in CompDesk is not set to follow JudoShiai. | Turn it on in CompDesk. We go on by ourselves within a minute. The stream strip works without it. |

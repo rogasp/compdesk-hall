@@ -27,7 +27,7 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
       const on = core.matchOn(mat);
       return {
         mat, address: b?.address ?? null, version: s.found.find((f) => f.program === "JudoTimer" && f.mat === mat && f.address === b?.address)?.version ?? null, link: b?.link ?? "none", format: b?.format ?? null, heard: b?.heard ?? 0,
-        match: on === null ? null : { category: on.category, number: on.number }, view: hall.view(mat, t), watching: strip.watching.get(mat) ?? 0,
+        match: on === null ? null : { category: on.category, number: on.number }, view: hall.view(mat, t), watching: strip.watching.get(mat) ?? 0, dark: hall.dark.of(mat),
       };
     }),
     faults: [...core.faults, ...(strip.ok ? [] : [{ code: "STRIP-1" as const, mat: 0, since: s.started }])].map((f) => ({ ...f, cause: FAULTS[f.code][0], remedy: FAULTS[f.code][1] })),
@@ -44,7 +44,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src '
 const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": CSP };
 /** The club's own pictures are in the template itself. */
 const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": `${CSP}; img-src 'self' data:` };
-const PAGE_FILES = { ...files("guide.js", "common.js", "details.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
+const PAGE_FILES = { ...files("guide.js", "common.js", "details.js", "guideTexts.js", "lookTexts.js", "guide.css", "hide.js", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
 /** The whole body, or nothing when it is too long. Put together before it is read: a letter can be cut between two parts. */
 function read(req: http.IncomingMessage, then: (body: string) => void, max = 4000): void {
   const parts: Buffer[] = [];
@@ -90,6 +90,37 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       mats: [...all].sort((a, b) => a - b).map((mat) => ({ mat, look: l.text(mats[String(mat)] ?? "") === null ? "standard" : mats[String(mat)], paused: paused.includes(mat), watching: s.watching.get(mat) ?? 0 })),
       strip: { port: s.port, addresses: s.addresses },
     };
+  };
+  /** Whom to hide, and what is dark. Only on this computer's own page: it has the names. */
+  const hideNow = (q: string) => {
+    const { info, athletes } = hall.core.state;
+    const all = Object.values(athletes);
+    const word = q.trim().toLowerCase();
+    const found = word.length < 2 ? [] : all.filter((a) => !hall.hidden.chosen(a, info) && `${a.first} ${a.last} ${a.first}`.toLowerCase().includes(word));
+    return {
+      auto: hall.hidden.auto, broken: hall.hidden.broken, told: hall.told, athletes: all.length,
+      people: hall.hidden.list(all, info),
+      found: found.sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first)).slice(0, 20).map(({ index, last, first, club, category }) => ({ index, last, first, club, category })),
+      more: found.length > 20,
+      // On these it does not go dark by itself: we do not hear what their timers load.
+      deaf: hall.core.mats.filter((m) => hall.core.state.boards[m]?.link !== "up" || hall.core.faults.some((f) => f.mat === m)),
+    };
+  };
+  const hideActions: Record<string, (x: Record<string, unknown>) => string | null> = {
+    "/dark": (x) => {
+      const mat = Number(x["mat"]);
+      if (x["way"] === "match" || x["way"] === "until") return hall.dark.darken(mat, x["way"], "computer");
+      return x["way"] === "show" ? hall.dark.show(mat, typeof x["sure"] === "string" ? x["sure"] : null, "computer") : "choice";
+    },
+    "/hide/add": (x) => {
+      const a = hall.core.state.athletes[String(x["index"])];
+      // The number may be another person's by now.
+      if (a === undefined || a.last !== x["last"] || a.first !== x["first"]) return "changed";
+      return hall.hidden.hide(a, hall.core.state.info) ? null : "many";
+    },
+    "/hide/show": (x) => (hall.hidden.show(Number(x["id"]), String(x["last"]), String(x["first"])), null),
+    "/hide/auto": (x) => (hall.hidden.setAuto(x["on"] === true), null),
+    "/hide/anew": () => (hall.hidden.startAnew(), null),
   };
   type Changed = { error?: string; place?: string; id?: string };
   const lookActions = (l: Looks): Partial<Record<string, (body: string) => Changed>> => {
@@ -140,6 +171,8 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
           return void guide.agreement(lang).then((x) => send(res, 200, "application/json", JSON.stringify(x)), () => send(res, 502, "text/plain", "no answer"));
         }
       }
+      if (url === "/hide") return send(res, 200, "text/html; charset=utf-8", html("hide.js"), PAGE_HEAD);
+      if (url === "/hide.json") return send(res, 200, "application/json", JSON.stringify(hideNow(new URLSearchParams((req.url ?? "").split("?")[1]).get("q") ?? "")));
       if (url === "/faults.json") return send(res, 200, "application/json", JSON.stringify(FAULTS));
       if (sendFile(res, PAGE_FILES, url, { "cache-control": "no-store", "x-content-type-options": "nosniff" })) return;
       if (looks !== null) {
@@ -166,6 +199,19 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
         }
         if (typeof x !== "object" || x === null) return send(res, 400, "text/plain", "not understood");
         void guide.do(what, x as Record<string, unknown>).then((error) => send(res, 200, "application/json", JSON.stringify({ error })));
+      });
+    }
+    const hide = req.method === "POST" && Object.hasOwn(hideActions, req.url ?? "") ? hideActions[req.url ?? ""] : undefined;
+    if (hide !== undefined) {
+      if (req.headers.origin !== `http://${req.headers.host ?? ""}`) return send(res, 403, "text/plain", "wrong page");
+      return read(req, (body) => {
+        let error: string | null;
+        try {
+          error = hide(JSON.parse(body) as Record<string, unknown>);
+        } catch (e) {
+          error = e instanceof SyntaxError || e instanceof TypeError ? "choice" : "disk";
+        }
+        send(res, 200, "application/json", JSON.stringify({ error }));
       });
     }
     const change = looks === null || req.method !== "POST" ? undefined : lookActions(looks)[req.url ?? ""];

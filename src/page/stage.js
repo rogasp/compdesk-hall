@@ -13,23 +13,24 @@ export const FIELDS = [
   "clock", "hold", "category", "mat", "next", "winner.name", "winner.club", "how", "now", "word.mat", "word.now", "word.soon", "word.winner",
 ];
 const SIDE = { white: ["first", 1], blue: ["second", 2] };
+const nameOf = (s, colour, W) => s.name ?? (s.hidden ? W.hidden : colour);
 /** One field's text. Empty = there is nothing to show, never an old value. */
 export function valueOf(v, field, W, mat) {
   const [a, b] = field.split(".");
   if (a === "white" || a === "blue") {
     const s = v[SIDE[a][0]];
     if (s === undefined) return "";
-    if (b === "name") return s.name ?? W[a];
+    if (b === "name") return nameOf(s, W[a], W);
     if (b === "club" || b === "country") return s[b] ?? "";
     // Only while the timer is heard.
     if (v.phase !== "live" || (b === "yuko" && !v.yuko)) return "";
     return String(v.points[SIDE[a][0]][SCORE.indexOf(b)]);
   }
-  if (a === "winner") return v.phase !== "win" ? "" : b === "name" ? (v.winner.name ?? W[v.side === 1 ? "white" : "blue"]) : v.winner.club;
+  if (a === "winner") return v.phase !== "win" ? "" : b === "name" ? nameOf(v.winner, W[v.side === 1 ? "white" : "blue"], W) : v.winner.club;
   if (a === "word") return W[b];
   if (a === "clock") return v.phase === "lost" ? W.now : v.phase === "live" && v.clock !== null ? time(v.clock) : "";
   if (a === "hold") return v.phase === "live" && v.hold !== null ? String(v.hold.seconds) : "";
-  if (a === "next") return v.phase !== "rest" ? W.next : `${W.rest}${v.clock === null ? "" : ` ${time(v.clock)}`} · ${v.side === 1 ? (v.first.name ?? W.white) : (v.second.name ?? W.blue)}`;
+  if (a === "next") return v.phase !== "rest" ? W.next : `${W.rest}${v.clock === null ? "" : ` ${time(v.clock)}`} · ${v.side === 1 ? nameOf(v.first, W.white, W) : nameOf(v.second, W.blue, W)}`;
   if (a === "how") return v.phase === "win" ? (HOW[v.method] ?? W.score) : "";
   if (a === "mat") return String(mat);
   // 24 hours, whatever the computer is set to.

@@ -4,7 +4,7 @@
  * error report and the settings. The upper part is drawn again as things change; the forms are not, so
  * that nothing typed is lost.
  */
-import { check, esc, fault, knowFaults, lang, patch, t } from "/common.js";
+import { check, darkRow, esc, fault, knowFaults, lang, patch, pressDark, sendDark, t } from "/common.js";
 
 const view = document.getElementById("view");
 const at = (ms) => new Intl.DateTimeFormat(lang(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(ms);
@@ -17,6 +17,7 @@ let s = null;
 let lost = 0;
 let drawn = "";
 let copied = "";
+let darkSaid = null;
 
 /** The same fault on several mats is one thing to do, so it is said once. */
 function faults() {
@@ -44,11 +45,11 @@ function mat(m) {
   const timer = m.address === null ? t("mat.no") : [esc(m.address), m.version === null ? "" : t("d.version", { v: m.version }), m.heard === 0 ? "" : t("d.heard", { at: at(m.heard) })].filter(Boolean).join(", ");
   return `<section class="card"><div class="row"><h3 class="grow">${t("mat", m)}</h3>${pill(kind[0], t(kind[1]))}</div>
 <dl><dt>JudoTimer</dt><dd>${timer}</dd><dt>${t("d.match")}</dt><dd>${m.match === null ? t("d.nomatch") : t("d.matchof", m.match)}</dd><dt>${t("d.strip")}</dt><dd>${t(`d.view.${m.view.phase}`)}. ${m.watching === 0 ? t("d.unseen") : t("d.seen", { n: m.watching })}</dd></dl>
-<div class="address"><code>${esc(url)}</code>${navigator.clipboard === undefined ? "" : `<button type="button" class="b" id="copy-${m.mat}" data-copy="${esc(url)}">${t(copied === url ? "d.copied" : "d.copy")}</button>`}</div></section>`;
+${darkRow(m)}<div class="address"><code>${esc(url)}</code>${navigator.clipboard === undefined ? "" : `<button type="button" class="b" id="copy-${m.mat}" data-copy="${esc(url)}">${t(copied === url ? "d.copied" : "d.copy")}</button>`}</div></section>`;
 }
 const now = () => (s === null ? `<p>${t(lost > 3 ? "gone" : "wait")}</p>` : lost > 3 ? `<div class="note bad" role="alert"><b>${t("gone")}</b></div>` : `${faults()}
 <h2>${t("d.parts")}</h2>${parts()}
-<h2>${t("d.stream")}</h2><p class="s m">${t("d.obs")}${s.strip.addresses.length > 1 ? ` ${t("d.more", { list: s.strip.addresses.join(", ") })}` : ""}</p>
+<h2>${t("d.stream")}</h2>${darkSaid === null ? "" : `<div class="note bad" role="alert"><b>${darkSaid}</b></div>`}<p><a href="/hide">${t("hide.link")}</a></p><p class="s m">${t("d.obs")}${s.strip.addresses.length > 1 ? ` ${t("d.more", { list: s.strip.addresses.join(", ") })}` : ""}</p>
 ${s.mats.length === 0 ? `<p class="m">${t("d.nomats")}</p>` : `<div class="mats">${s.mats.map(mat).join("")}</div>`}`);
 
 const input = (name, label, more, help = "") => `<label class="field"><span>${label}</span><input class="t" name="${name}" autocomplete="off" ${more}>${help === "" ? "" : `<span class="s m">${help}</span>`}</label>`;
@@ -118,6 +119,11 @@ view.addEventListener("submit", async (e) => {
   await look();
 });
 view.addEventListener("click", async (e) => {
+  const dark = e.target.closest?.("[data-dark]");
+  if (dark) {
+    darkSaid = await pressDark(dark, sendDark);
+    return look();
+  }
   const url = e.target.closest?.("[data-copy]")?.dataset.copy;
   if (url === undefined) return;
   try {

@@ -7,7 +7,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { call, CloudError } from "./cloud.ts";
-import { CHILD_AGE, isChild, shownName, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
+import { CHILD_AGE, isChild, shownName, type Athlete, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
 import type { Pairing } from "./store.ts";
 import { unpackScore } from "./wire.ts";
 
@@ -27,7 +27,7 @@ export type Sent = { class: number; digest: string; content: unknown };
 export type Reading = { classes: Sent[]; mats: { mat: number; next: { class: number; number: number }[] }[] };
 
 /** Every class with its athletes and matches, the names of children already shortened. */
-export function reading(s: Snapshot, children: Children, year: number, childAge = CHILD_AGE): Reading {
+export function reading(s: Pick<Snapshot, "classes" | "athletes" | "matches" | "queue">, children: Children, year: number, childAge = CHILD_AGE, hidden: (a: Athlete) => boolean = () => false): Reading {
   const matches = new Map<number, Match[]>();
   for (const m of Object.values(s.matches)) matches.set(m.category, [...(matches.get(m.category) ?? []), m]);
   const entered = new Map<string, number[]>();
@@ -42,6 +42,7 @@ export function reading(s: Snapshot, children: Children, year: number, childAge 
         const a = s.athletes[index];
         if (a === undefined) return [];
         const child = isChild(a.born, year, childAge);
+        if (hidden(a)) return [{ id: a.index, first: "", last: "", club: "", country: "", child }];
         const { first, last } = shownName(a, child, children);
         return [{ id: a.index, first: text(first), last: text(last), club: text(a.club), country: text(a.country), child }];
       }),
@@ -119,6 +120,10 @@ export class FollowCloud {
     this.set("starting");
   }
 
+  /** The cloud has exactly this reading, not only something of each class. */
+  holds(x: Reading): boolean {
+    return this.latest === x && x.classes.every((c) => this.has?.get(c.class) === c.digest || this.refused.has(c.class));
+  }
   /** Another competition from now on. */
   forget(): void {
     this.latest = null;

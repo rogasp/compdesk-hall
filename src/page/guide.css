@@ -34,6 +34,7 @@ a, .link { color: var(--accent); font: inherit; text-decoration: underline; back
 button.b, a.b { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 600 15px/1.3 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 button.b:hover, a.b:hover { border-color: var(--muted); }
 button.p { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button.dark { background: var(--fg); border-color: var(--fg); color: var(--surface); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .field { display: grid; gap: 6px; max-width: 420px; font-weight: 600; }
@@ -96,3 +97,7 @@ code { font-size: 14px; overflow-wrap: anywhere; }
   .check { grid-template-columns: 28px minmax(0, 1fr); } .check .right { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+.people { display: grid; }
+.who-row { display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); padding: 10px 0; }
+.who-row b, .who-row .s { display: block; overflow-wrap: anywhere; }
+.under .stack { padding-top: 6px; color: var(--muted); } .under .stack b { color: var(--fg); }

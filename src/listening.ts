@@ -8,13 +8,15 @@ import net from "node:net";
 import path from "node:path";
 import { hostname } from "node:os";
 import { Bound } from "./bound.ts";
+import { Dark, matchDigest } from "./dark.ts";
 import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
-import { FollowCloud, reading, type Chosen } from "./followCloud.ts";
+import { FollowCloud, reading, type Chosen, type Reading } from "./followCloud.ts";
 import { LiveSender, MatsNow } from "./followLive.ts";
-import { emptyState, Follow, type Children, type Input, type Match, type StripView } from "./follow.ts";
+import { emptyState, Follow, type Children, type Input, type Match, type Snapshot, type StripView } from "./follow.ts";
+import { Hidden } from "./hidden.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
 import { matchKey, Program, Refused } from "./program.ts";
@@ -49,6 +51,11 @@ export class Listening {
   readonly log: HallLog;
   readonly settings: Settings;
   readonly links = new Map<number, TimerLink>();
+  readonly dark: Dark;
+  readonly hidden: Hidden;
+  /** The last that belonged together, so that a person can be hidden also while JudoShiai is off. */
+  private last: (Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">) | null = null;
+  private sentAs: Reading | null = null;
   program: Program | null = null;
   /** A strip may look different now. */
   onChange: () => void = () => {};
@@ -73,6 +80,14 @@ export class Listening {
     this.core = new Follow(options.children, emptyState(Date.now()));
     this.log = new HallLog(path.join(options.data, "log"));
     this.settings = this.load();
+    this.dark = new Dark(options.data);
+    this.hidden = new Hidden(options.data);
+    this.core.hides = this.hidden;
+    this.dark.auto = () => this.hidden.auto;
+    this.dark.onLog = (mat, mode, by) => this.log.write("dark", mat, { mode, by });
+    this.dark.onDisk = () => this.here("DISK-1", true);
+    this.dark.onChange = () => this.onChange();
+    this.hidden.onChange = () => this.hid();
     this.log.onFull = () => this.here("DISK-1", true);
     this.log.write("start", 0, { version: options.version });
     this.bound = new Bound(options.data);
@@ -105,6 +120,7 @@ export class Listening {
     if (this.cloud !== null) this.cloud.onChosen = (x) => this.chose(x);
     const mats = new MatsNow();
     this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => (this.other ? [] : mats.read(this.core, Date.now())));
+    this.here("HIDE-1", this.hidden.broken);
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -151,8 +167,24 @@ export class Listening {
       if (next.k === "info" && this.pairing !== null && this.bound.isFor(this.pairing.eventId) && !this.bound.isNamed(next.info)) this.here("JS-8", true);
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
       if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
+      // Before anything is shown: the first picture of a hidden person's match is already dark.
+      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes") this.darkNow();
       this.waiting.shift();
     }
+    this.onChange();
+  }
+  private darkNow(): void {
+    for (const mat of Object.keys(this.core.state.boards).map(Number)) {
+      const on = this.core.loaded(mat);
+      if (on !== null) this.dark.loaded(mat, matchDigest(on.match), on.hidden);
+    }
+  }
+  /** The organiser hid or showed somebody. It holds here at once, and in CompDesk as soon as it is reached. */
+  private hid(): void {
+    this.log.write("hide", 0, { count: this.hidden.count });
+    this.here("HIDE-1", this.hidden.broken);
+    this.darkNow();
+    this.send();
     this.onChange();
   }
   private readonly waiting: Input[] = [];
@@ -221,7 +253,18 @@ export class Listening {
     } catch {
       this.here("DISK-1", true);
     }
-    this.cloud.read(reading(s, this.core.children, s.info.year ?? new Date().getFullYear(), this.core.childAge));
+    this.last = { classes: { ...s.classes }, athletes: { ...s.athletes }, matches: { ...s.matches }, queue: { ...s.queue }, info: s.info };
+    this.send();
+  }
+  private send(): void {
+    if (this.cloud === null || this.pairing === null || this.last === null || this.other) return;
+    const { info } = this.last;
+    this.sentAs = reading(this.last, this.core.children, info.year ?? new Date().getFullYear(), this.core.childAge, (a) => this.hidden.isHidden(a, info));
+    this.cloud.read(this.sentAs);
+  }
+  /** False = the live page may still show the names as they were before. */
+  get told(): boolean {
+    return this.cloud === null || this.pairing === null || (this.sentAs !== null && this.cloud.holds(this.sentAs));
   }
   /** Another competition than the chosen one is open in JudoShiai. */
   get other(): boolean {
@@ -268,6 +311,7 @@ export class Listening {
       const got = await claim(this.cloudAt, code, `Hall program (${hostname()})`.slice(0, 80));
       if (this.pairing?.eventId !== got.eventId) {
         this.cloud.forget();
+        this.last = this.sentAs = null;
         this.here("JS-8", false);
       }
       this.pairing = got;
