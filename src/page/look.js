@@ -6,7 +6,7 @@
 import { ask, esc, lang, t } from "/common.js";
 import { colourOf, FIELDS, fit, HEIGHT, Stage, WIDTH } from "/stage.js";
 import { clean, FONTS, FORMAT, MAX_BYTES, PALETTE, SCENES } from "/template.js";
-import { BUILT_IN, builtIn } from "/templates.js";
+import { BUILT_IN, builtIn, whole } from "/templates.js";
 
 const $ = (id) => document.getElementById(id);
 const w = (key, x) => t(`look.${key}`, x);
@@ -47,6 +47,7 @@ let playing = null;
 function view() {
   if (scene === "win") return { phase: "win", category: sides.category, side: 1, method: "ippon", winner: sides.first };
   if (scene === "pause") return { phase: "pause" };
+  if (scene === "idle") return { phase: "idle", why: "now", going: [2, 3] };
   if (scene === "next") return { phase: "next", ...sides };
   if (m.lost) return { phase: "lost", ...sides };
   return { phase: "live", ...sides, points: { first: m.first, second: m.second }, yuko: true, clock: Math.ceil(m.left), running: m.running, golden: m.golden, hold: m.side === null ? null : { seconds: Math.floor(m.held), side: m.side } };
@@ -55,10 +56,10 @@ function view() {
 document.title = "CompDesk";
 $("view").innerHTML = `<header class="top"><a class="b" href="/stream">${t("back")}</a><h1 class="grow">${w("title")}</h1><input class="t" id="name" maxlength="60" aria-label="${w("name")}">
 <button class="b" id="undo">${w("undo")}</button><button class="b" id="redo">${w("redo")}</button><button class="b" id="open">${w("open")}</button><button class="b" id="file">${w("file")}</button><button class="b p" id="save">${w("save")}</button>
-<input type="file" id="template-file" accept=".json,application/json" hidden><input type="file" id="picture-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></header>
+<input type="file" id="template-file" accept=".json,application/json" hidden><input type="file" id="picture-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><input type="file" id="sponsor-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></header>
 <p id="said" role="status"></p>
 <div class="presets" id="presets" role="group" aria-label="${w("templates")}"></div>
-<div class="tool"><section class="left"><h2>${w("colours")}</h2><div class="col" id="palette"></div><p class="s m">${w("colours.p")}</p><h2>${w("add")}</h2><div class="add" id="add"></div><h2>${w("objects")}</h2><ul class="layers" id="layers"></ul></section>
+<div class="tool"><section class="left"><h2>${w("colours")}</h2><div class="col" id="palette"></div><p class="s m">${w("colours.p")}</p><h2>${w("n.sponsors")}</h2><p class="s m">${w("sponsors.p")}</p><div class="im logos" id="sponsors"></div><button class="b tiny" id="sponsor-add">${w("sponsors.add")}</button><h2>${w("add")}</h2><div class="add" id="add"></div><h2>${w("objects")}</h2><ul class="layers" id="layers"></ul></section>
 <section class="mid"><div class="row bar2" id="scenes"></div><div class="wrap" id="wrap"><div id="over"></div></div><div class="row bar2" id="play"></div></section>
 <section class="right"><div class="row" id="tabs" role="tablist"></div><div id="panel"></div></section></div>
 <section class="mats-of"><h2>${w("mats")}</h2><p class="m">${w("mats.p")}</p><div class="mats" id="mats"></div></section>`;
@@ -164,6 +165,11 @@ async function fetchLooks() {
   }
   mats();
 }
+/** The scene for no matches that the program gave an older template has no names in the person's language yet. */
+const inWords = (x) => {
+  for (const o of x.scenes.idle) if (["background", "heading", "idle.title", "idle.text", "sponsors"].includes(o.name)) o.name = nameOf(o.name);
+  return x;
+};
 let thumbs = [];
 const own = new Map();
 async function presets() {
@@ -171,7 +177,7 @@ async function presets() {
   for (const o of looks.own) {
     if (own.get(o.id)?.name === o.name && o.id !== from) continue;
     try {
-      own.set(o.id, clean(await (await fetch(`/look/file.json?id=${o.id}`)).json()));
+      own.set(o.id, inWords(clean(await (await fetch(`/look/file.json?id=${o.id}`)).json())));
     } catch {
       // Deleted in another window meanwhile.
     }
@@ -208,6 +214,8 @@ function start(id, x) {
 // The left side.
 function left() {
   $("palette").innerHTML = PALETTE.map((k) => `<input type="color" value="${tpl.palette[k]}" data-palette="${k}" title="${w(`c.${k}`)}" aria-label="${w(`c.${k}`)}">`).join("");
+  $("sponsors").innerHTML = tpl.sponsors.map((id, i) => `<span data-picture="${esc(id)}"><button data-unlogo="${i}" aria-label="${w("unpick", { n: i + 1 })}">×</button></span>`).join("") || `<p class="s m">${w("sponsors.none")}</p>`;
+  colours($("sponsors"));
   $("layers").innerHTML = objects()
     .map((o, i) => `<li class="${i === sel ? "on" : ""}"><button class="nm${o.hidden ? " off" : ""}" data-pick="${i}">${esc(o.name ?? w(`a.${o.type}`))}</button><button class="ic" data-hide="${i}" aria-label="${w(o.hidden ? "unhide" : "hide")} ${esc(o.name ?? "")}">${w(o.hidden ? "unhide" : "hide")}</button></li>`)
     .reverse()
@@ -219,6 +227,7 @@ const NEW = {
   box: () => ({ type: "box", x: 760, y: 440, w: 400, h: 200, fill: { color: "$accent", opacity: 0.8 }, radius: 16 }),
   image: () => ({ type: "image", x: 760, y: 390, w: 400, h: 300, images: [], fit: "contain" }),
   slides: () => ({ type: "slides", x: 710, y: 420, w: 500, h: 238, images: [], every: 5, effect: "fade", fit: "contain", radius: 12 }),
+  logos: () => ({ type: "logos", x: 250, y: 560, w: 1420, h: 385, every: 8, radius: 16 }),
   ticker: () => ({ type: "ticker", x: 0, y: 20, w: 1920, h: 60, fill: { color: "$dark", opacity: 0.8 }, speed: 110, ...words(plain(w("a.textIn")), 32, "$light") }),
   clock: () => ({ type: "text", x: 810, y: 40, w: 300, h: 120, fill: { color: "$dark", opacity: 0.8 }, radius: 12, ...words("{clock}", 90, "$light", { align: "center" }) }),
   shido: () => ({ type: "shido", x: 860, y: 500, w: 200, h: 60, who: "white", align: "left" }),
@@ -264,9 +273,10 @@ ${choose("font", o, Object.keys(FONTS).map((f) => [f, f]))}${range("size", o, 10
 ${o.type === "ticker" ? range("speed", o, 20, 400, 5, "") : `${choose("align", o, places)}${choose("long", o, v("fit", "cut"))}`}${range("spacing", o, -4, 40, 1, " px")}${range("textShadow", o, 0, 1, 0.05, "%")}${row("upper", `<input type="checkbox" data-k="upper"${o.upper ? " checked" : ""}>`)}${o.type === "text" ? row("cap", `<input type="text" maxlength="20" data-k="cap" value="${esc(o.cap ?? "")}">`) : ""}`);
   const pictures = o.images === undefined ? "" : group(o.type, `<div class="im">${o.images.map((id, i) => `<span data-picture="${esc(id)}"><button data-unpick="${i}" aria-label="${w("unpick", { n: i + 1 })}">×</button></span>`).join("")}</div><button class="b" id="pick">${w(o.type === "slides" ? "picks" : "pick")}</button>${o.type === "slides" ? range("every", o, 1, 60, 1, " s") + choose("effect", o, v("fade", "slide", "zoom")) : ""}${choose("fit", o, v("contain", "cover"))}`);
   const shido = o.type !== "shido" ? "" : group("shido", choose("who", o, [["white", w("white")], ["blue", w("blue")]]) + choose("align", o, v("left", "right")));
+  const logos = o.type !== "logos" ? "" : group("logos", `<p class="s m">${w("sponsors.p")}</p>${range("every", o, 1, 60, 1, " s")}`);
   const f = o.fill;
   return `<div class="row"><input class="t small" data-k="name" maxlength="60" value="${esc(o.name ?? "")}" aria-label="${w("p.name")}">${["up", "down", "dup"].map((k) => `<button class="b tiny" data-do="${k}">${w(k)}</button>`).join("")}<button class="b tiny" data-do="lock">${w(o.locked ? "unlock" : "lock")}</button><button class="b tiny" data-do="del">${w("del")}</button></div>
-${text}${pictures}${shido}${group("fill", colour("fill.color", o, true) + (f === undefined ? "" : range("fill.opacity", o, 0, 1, 0.01, "%") + colour("fill.color2", o, true) + (f.color2 === undefined ? "" : range("fill.opacity2", o, 0, 1, 0.01, "%") + range("fill.angle", o, 0, 360, 5, "°"))) + range("blur", o, 0, 40, 1, " px"))}
+${text}${pictures}${logos}${shido}${group("fill", colour("fill.color", o, true) + (f === undefined ? "" : range("fill.opacity", o, 0, 1, 0.01, "%") + colour("fill.color2", o, true) + (f.color2 === undefined ? "" : range("fill.opacity2", o, 0, 1, 0.01, "%") + range("fill.angle", o, 0, 360, 5, "°"))) + range("blur", o, 0, 40, 1, " px"))}
 ${group("form", range("radius", o, 0, 120, 1, " px") + range("skew", o, -30, 30, 1, "°") + range("rot", o, -180, 180, 1, "°") + range("border.width", o, 0, 24, 1, " px") + (o.border?.width ? colour("border.color", o) + range("border.opacity", o, 0, 1, 0.01, "%") : "") + range("shadow", o, 0, 1, 0.05, "%"))}
 ${group("all", range("opacity", o, 0, 1, 0.01, "%") + choose("when", o, v("always", "hold", "hold-white", "hold-blue", "golden")) + choose("anim", o, [["none", w("v.none")], ["up", w("v.up")], ["left", w("v.fromLeft")], ["right", w("v.fromRight")], ["fade", w("v.fadeIn")], ["pop", w("v.pop")]]) + `<div class="two">${["x", "y", "w", "h"].map((k) => number(k, o)).join("")}</div>`)}`;
 }
@@ -285,7 +295,7 @@ function checks() {
     tpl.scenes[s].forEach((o, i) => {
       if (o.hidden) return;
       const x = { where: plain(w(`s.${s}`)), what: o.name ?? "" };
-      if (o.images?.length === 0) notes.push(w("k.empty", x));
+      if ((o.images?.length === 0 && !(o.sponsors && tpl.sponsors.length > 0)) || (o.type === "logos" && tpl.sponsors.length === 0)) notes.push(w("k.empty", x));
       if (o.font === undefined) return;
       if (o.size < 14) bad.push(w("k.small", x));
       if (o.x < 0 || o.y < 0 || o.x + o.w > WIDTH || o.y + o.h > HEIGHT) bad.push(w("k.out", x));
@@ -469,7 +479,7 @@ async function smaller(file) {
   // A browser that cannot make webp gives png by itself.
   return c.toDataURL("image/webp", 0.85);
 }
-async function pictures(files, o) {
+async function readAll(files) {
   const got = [];
   let unread = false;
   for (const f of files) {
@@ -481,6 +491,21 @@ async function pictures(files, o) {
       unread = true;
     }
   }
+  return { got, unread };
+}
+/** More logos: the same one twice is one. */
+async function logos(files) {
+  const { got, unread } = await readAll(files);
+  if (got.length > 0) {
+    keep();
+    for (const [id, data] of got) tpl.images[id] = data;
+    tpl.sponsors = [...new Set([...tpl.sponsors, ...got.map(([id]) => id)])];
+    all();
+  }
+  if (unread) say(w("x.image"));
+}
+async function pictures(files, o) {
+  const { got, unread } = await readAll(files);
   if (got.length > 0) {
     keep();
     for (const [id, data] of got) tpl.images[id] = data;
@@ -496,7 +521,7 @@ async function pictures(files, o) {
 }
 /** Pictures that nothing uses do not weigh the file down. */
 function tidy() {
-  const used = new Set(SCENES.flatMap((s) => tpl.scenes[s]).flatMap((o) => o.images ?? []));
+  const used = new Set(SCENES.flatMap((s) => tpl.scenes[s]).flatMap((o) => o.images ?? []).concat(tpl.sponsors));
   tpl.images = Object.fromEntries(Object.entries(tpl.images).filter(([id]) => used.has(id)));
 }
 wrap.addEventListener("dragover", (e) => e.preventDefault());
@@ -561,6 +586,20 @@ $("picture-file").addEventListener("change", (e) => {
   e.target.value = "";
   void pictures(files, cur());
 });
+$("sponsor-add").addEventListener("click", () => $("sponsor-file").click());
+$("sponsor-file").addEventListener("change", (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  void logos(files);
+});
+$("sponsors").addEventListener("click", (e) => {
+  const at = e.target.dataset.unlogo;
+  if (at === undefined) return;
+  keep();
+  tpl.sponsors.splice(Number(at), 1);
+  tidy();
+  all();
+});
 $("palette").addEventListener("input", (e) => {
   keepOnce(`palette ${e.target.dataset.palette}`);
   tpl.palette[e.target.dataset.palette] = e.target.value;
@@ -583,7 +622,7 @@ const goTo = (s) => {
 };
 const STORY = [
   [0, () => goTo("next")], [3, () => (goTo("live"), (m.running = true))], [5, () => (m.first[2] = 1)], [6.5, () => (m.second[3] = 1)], [8, () => (m.second[1] = 1)], [9.5, () => (m.first[3] = 1)],
-  [11, () => Object.assign(m, { side: 1, held: 0 })], [16, () => ((m.first[1] = 1), (m.side = null))], [17.5, () => ((m.first[0] = 1), (m.running = false))], [18.5, () => goTo("win")], [23, () => goTo("pause")], [27, () => stop()],
+  [11, () => Object.assign(m, { side: 1, held: 0 })], [16, () => ((m.first[1] = 1), (m.side = null))], [17.5, () => ((m.first[0] = 1), (m.running = false))], [18.5, () => goTo("win")], [23, () => goTo("pause")], [27, () => goTo("idle")], [31, () => stop()],
 ];
 function stop() {
   if (playing === null) return;
@@ -762,7 +801,7 @@ $("template-file").addEventListener("change", async (e) => {
     } catch {
       throw Object.assign(new Error(), { code: "not-a-template" });
     }
-    x = clean(x);
+    x = clean(whole(x, nameOf));
     start("standard", x);
     // It is not on this computer before it is saved.
     from = "file";

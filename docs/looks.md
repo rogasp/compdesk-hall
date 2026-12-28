@@ -7,7 +7,9 @@ decides how the score looks in the stream. It opens only on this computer.
   and TV in the hall. Saving one of them makes a copy of your own.
 - **Objects.** Plate, text, scrolling text, picture, slideshow, shido, confetti. Each one has its
   own colour, opacity, border, shadow, corners, lean, turn, when it is shown and how it comes in.
-- **Scenes.** Match, next match (also rest time), winner and pause.
+- **Scenes.** Match, next match (also rest time), winner, pause and no matches.
+- **Sponsors.** The logos are put in once for each template. They are shown on No matches, Pause and
+  Next match, up to six at a time on No matches. Without logos the text stands in the middle.
 - **Which mat has which template** is chosen at the bottom, and so is the pause. The stream changes
   at once and the address in OBS stays the same.
 
@@ -25,10 +27,26 @@ A text can hold fields in braces, and they are filled in while the match goes on
 | `{clock}` `{hold}` | Match time, and the seconds of osaekomi |
 | `{category}` `{mat}` `{next}` `{now}` | The class, the mat's number, next match or rest time, the time of day |
 | `{winner.name}` `{winner.club}` `{how}` | In the winner scene |
+| `{idle.tag}` `{idle.title}` `{idle.text}` | In the scene for no matches: the mat or the competition, what it is about, and more |
 | `{word.mat}` `{word.now}` `{word.soon}` `{word.winner}` | The program's own words, in the strip's language |
 
 When the timer is not heard, score, shido and osaekomi are empty and `{clock}` says "In progress".
 This holds for every template: none can show an old score.
+
+## No matches
+
+When a mat has no match the stream says so by itself, also on a mat without a chosen template.
+JudoShiai's own list of the mat's next matches decides, and it is asked each second:
+
+| JudoShiai | The stream |
+| --- | --- |
+| The mat has matches and none has been fought | "Starting soon", and the first class |
+| The mat's list is empty, but a match is left somewhere or waits for another | "No more matches right now", and which mats go on |
+| Every list is empty and every drawn match is done | "All matches are done", and where the results are when the live page is open |
+
+The list is empty also while a final waits for a semifinal on another mat, so an empty list alone is
+never "done". When JudoShiai is closed at the end of the day the last answer still holds.
+To show nothing instead, take away the objects of that scene in the template.
 
 ## The file
 

@@ -7,7 +7,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { call, CloudError } from "./cloud.ts";
-import { CHILD_AGE, isChild, shownName, type Athlete, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
+import { CHILD_AGE, isChild, NOBODY, shownName, type Athlete, type Children, type Fault, type Match, type Snapshot } from "./follow.ts";
 import type { Pairing } from "./store.ts";
 import { unpackScore } from "./wire.ts";
 
@@ -15,8 +15,6 @@ const ROUND_MS = 1_000;
 /** With nothing new it still says that it lives, and which faults there are. */
 const HEARTBEAT_MS = 15_000;
 const AGAIN_MS = 5_000;
-/** JudoShiai's own number for a place with no opponent. */
-export const NOBODY = 1;
 const ENDED_MS = 60_000;
 const MAX_CLASSES = 50;
 const MAX_BYTES = 1_000_000;

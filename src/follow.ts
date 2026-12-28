@@ -83,6 +83,10 @@ export const shownName = (p: { first: string; last: string }, child: boolean, ch
   !child || children === "full" ? { first: p.first.trim(), last: p.last.trim() } : { first: children === "first" ? p.first.trim() : "", last: "" };
 
 type Method = "ippon" | "hansoku-make" | "score" | "golden-score" | "hantei";
+/** JudoShiai's own number for a place with no opponent. */
+export const NOBODY = 1;
+/** Why a mat has nothing on: it has not begun, it has none right now, or all matches everywhere are done. */
+export type Idle = { why: "soon"; category: string } | { why: "now"; going: number[] } | { why: "done" };
 /** `hidden`: the organiser has chosen not to show who it is. */
 export type Side = { name: string | null; club: string; country: string; hidden?: true };
 export type StripView =
@@ -367,6 +371,34 @@ export class Follow {
       phase: "live", ...sides, points: { first: b.first, second: b.second }, yuko: this.state.info.yuko,
       clock: b.clock, running: b.running, golden: b.golden, hold: b.hold.on ? { seconds: b.hold.seconds, side: b.hold.side } : null,
     };
+  }
+
+  /**
+   * What to say on a mat that shows no match. JudoShiai's own list for the mat decides. It is empty
+   * also while a match waits for a result from another mat, so "done" needs every drawn match too.
+   * Null = there is a match, or it is not known.
+   */
+  idle(mat: number): Idle | null {
+    const s = this.state;
+    const queue = s.queue[mat];
+    if (s.program.heard === 0 || queue === undefined || this.shares(mat)) return null;
+    const matches = Object.values(s.matches).filter((m) => m.first !== NOBODY && m.second !== NOBODY);
+    const fought = (m: Match) => m.firstPoints + m.secondPoints > 0;
+    if (queue[0] !== undefined) {
+      // The result comes some seconds after the match: the timer itself has said that it was won.
+      const begun = s.boards[mat]?.win != null || matches.some((m) => fought(m) && s.classes[m.category]?.mat === mat);
+      return begun ? null : { why: "soon", category: queue[0].category };
+    }
+    if (!matches.some(fought)) return { why: "soon", category: "" };
+    const going = Object.entries(s.queue).flatMap(([m, q]) => (q.length > 0 ? [Number(m)] : [])).sort((a, b) => a - b);
+    const left = Object.values(s.classes).some((c) => {
+      const own = matches.filter((m) => m.category === c.index);
+      // Not drawn yet.
+      if (own.length === 0) return c.count > 1;
+      // Best of three: after two wins JudoShiai itself puts nobody in the third.
+      return !own.every(fought);
+    });
+    return going.length === 0 && !left ? { why: "done" } : { why: "now", going };
   }
 }
 

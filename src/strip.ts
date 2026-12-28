@@ -6,7 +6,7 @@
  * the template it is drawn with.
  */
 import http from "node:http";
-import type { StripView } from "./follow.ts";
+import type { ScreenView } from "./listening.ts";
 import { hallOnly } from "./hallNet.ts";
 import type { Looks } from "./looks.ts";
 import { files, PAGE_FONTS, sendFile, TEMPLATE_FONTS } from "./pageFiles.ts";
@@ -31,13 +31,13 @@ export class Strip {
   readonly server: http.Server;
   private readonly pages = new Map<http.ServerResponse, number>();
   private readonly shown = new Map<number, string>();
-  private readonly view: (mat: number) => StripView;
+  private readonly view: (mat: number) => ScreenView;
   private readonly timer: NodeJS.Timeout;
 
   private readonly looks: Looks | null;
   private readonly dark: (mat: number) => boolean;
 
-  constructor(view: (mat: number) => StripView, looks: Looks | null = null, dark: (mat: number) => boolean = () => false) {
+  constructor(view: (mat: number) => ScreenView, looks: Looks | null = null, dark: (mat: number) => boolean = () => false) {
     this.view = view;
     this.dark = dark;
     this.looks = looks;
@@ -64,8 +64,9 @@ export class Strip {
 
   /** What the page shows, and which template it is drawn with. */
   private text(mat: number): string {
-    const l = this.looks?.of(mat);
-    const view = { ...(l?.paused === true ? { phase: "pause" } : this.view(mat)), ...(this.dark(mat) ? { dark: true } : {}) };
+    const now = this.view(mat);
+    const l = this.looks?.of(mat, now.phase === "idle");
+    const view = { ...(l?.paused === true ? { phase: "pause" } : now), ...(this.dark(mat) ? { dark: true } : {}) };
     return JSON.stringify(l?.look == null ? view : { ...view, look: l.look });
   }
   /** Something may have changed: sends it at once if it did. */

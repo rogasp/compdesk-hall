@@ -20,7 +20,7 @@ function next(n, font, weight, bg) {
       o("text", n(`${side}.name`), x + 30, 480, 640, 120, words(`{${side}.name}`, 78, ink, big)),
       o("text", n(`${side}.club`), x + 30, 610, 640, 50, words(`{${side}.club}`, 32, ink, { align: "center", font: "Inter", weight: 500 })),
     ]),
-    o("slides", n("sponsors"), 800, 800, 320, 152, { images: [], every: 4, effect: "fade", fit: "contain", radius: 10 }),
+    o("slides", n("sponsors"), 800, 800, 320, 152, { sponsors: true, images: [], every: 4, effect: "fade", fit: "contain", radius: 10 }),
   ];
 }
 function win(n, font, weight, bg) {
@@ -41,10 +41,21 @@ function pause(n, font, weight, bg) {
     o("image", n("mark"), 860, 150, 200, 200, { images: [], fit: "contain" }),
     o("text", n("heading"), 260, 380, 1400, 170, words("{word.soon}", 120, "$light", { align: "center", font, weight })),
     o("text", n("now"), 660, 560, 600, 80, words("{now}", 64, "$accent", { align: "center" })),
-    o("slides", n("sponsors"), 710, 690, 500, 238, { images: [], every: 5, effect: "slide", fit: "contain", radius: 14 }),
+    o("slides", n("sponsors"), 710, 690, 500, 238, { sponsors: true, images: [], every: 5, effect: "slide", fit: "contain", radius: 14 }),
   ];
 }
-const scenes = (n, live, font, weight, [a, b, c]) => ({ live, next: next(n, font, weight, a), win: win(n, font, weight, b), pause: pause(n, font, weight, c) });
+/** No match on the mat. The text is the program's own, and the logos are the template's. */
+function idle(n, font, weight, bg) {
+  const mid = { align: "center" };
+  return [
+    o("box", n("background"), 0, 0, 1920, 1080, fill("$dark", bg), { anim: "fade" }),
+    o("text", n("heading"), 610, 130, 700, 64, fill("$accent"), { radius: 10 }, words("{idle.tag}", 34, "$dark", { ...mid, upper: true })),
+    o("text", n("idle.title"), 160, 225, 1600, 170, words("{idle.title}", 128, "$light", { ...mid, font, weight })),
+    o("text", n("idle.text"), 260, 410, 1400, 60, words("{idle.text}", 40, "$light", { ...mid, font: "Inter", weight: 500, textOpacity: 0.85 })),
+    o("logos", n("sponsors"), 250, 560, 1420, 385, { every: 8, radius: 16 }),
+  ];
+}
+const scenes = (n, live, font, weight, [a, b, c]) => ({ live, next: next(n, font, weight, a), win: win(n, font, weight, b), pause: pause(n, font, weight, c), idle: idle(n, font, weight, c) });
 const SCORE = ["ippon", "waza", "yuko"];
 
 /** Today's strip, as near as this format comes. */
@@ -160,4 +171,12 @@ const PALETTES = {
 };
 const MAKE = { standard, gala, corner, club, tv };
 export const BUILT_IN = Object.keys(MAKE);
-export const builtIn = (id, n = (key) => key) => ({ format: FORMAT, name: n(`template.${id}`), palette: PALETTES[id], scenes: MAKE[id](n), images: {} });
+export const builtIn = (id, n = (key) => key) => ({ format: FORMAT, name: n(`template.${id}`), palette: PALETTES[id], scenes: MAKE[id](n), sponsors: [], images: {} });
+
+/** One made before there was a scene for no matches gets it, in its own colours. Its empty slideshows show the logos. */
+export function whole(x, n = (key) => key) {
+  const s = x?.scenes;
+  if (typeof s !== "object" || s === null || Array.isArray(s) || Object.hasOwn(s, "idle")) return x;
+  const with_ = (scene) => (Array.isArray(scene) ? scene.map((q) => (q?.type === "slides" && Array.isArray(q.images) && q.images.length === 0 ? { ...q, sponsors: true } : q)) : scene);
+  return { ...x, scenes: { ...s, next: with_(s.next), pause: with_(s.pause), idle: idle(n, "Barlow Condensed", 700, 0.86) } };
+}

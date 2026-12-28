@@ -15,7 +15,7 @@ import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
 import { FollowCloud, reading, type Chosen, type Reading } from "./followCloud.ts";
 import { LiveSender, MatsNow } from "./followLive.ts";
-import { emptyState, Follow, type Children, type Input, type Match, type Snapshot, type StripView } from "./follow.ts";
+import { emptyState, Follow, type Children, type Idle, type Input, type Match, type Snapshot, type StripView } from "./follow.ts";
 import { Hidden } from "./hidden.ts";
 import { TimerLink } from "./listen.ts";
 import { HallLog } from "./log.ts";
@@ -45,6 +45,9 @@ const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 const PAIRING = "follow-pairing.json";
 const CHOSEN = "follow-choices.json";
+
+/** `live`: the live page is open, so the results are there. */
+export type ScreenView = StripView | ({ phase: "idle"; name?: string; live?: boolean } & Idle);
 
 export class Listening {
   readonly core: Follow;
@@ -279,6 +282,14 @@ export class Listening {
   /** What a stream page shows: never another competition, and nothing when the organiser said no. */
   view(mat: number, t = Date.now()): StripView {
     return this.other || this.chosen?.stream === false ? { phase: "none" } : this.core.view(mat, t);
+  }
+  /** The same, and what to say when the mat has no match. */
+  screen(mat: number, t = Date.now()): ScreenView {
+    const view = this.view(mat, t);
+    if (view.phase !== "none" || this.other || this.chosen?.stream === false) return view;
+    const idle = this.core.idle(mat);
+    if (idle === null) return view;
+    return { phase: "idle", ...idle, ...(idle.why === "done" ? { name: this.shows ?? "", live: this.chosen?.open === true } : {}) };
   }
   /** The one that is open now is the one: it has got another name, or other athletes. */
   isTheOne(): void {

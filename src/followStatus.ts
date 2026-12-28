@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The page for the person at the computer in listening mode. Only this computer can open it. */
-import { NOBODY } from "./followCloud.ts";
+import { NOBODY } from "./follow.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 import { FAULTS } from "./faults.ts";
@@ -32,7 +32,7 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
       const on = core.matchOn(mat);
       return {
         mat, address: b?.address ?? null, version: s.found.find((f) => f.program === "JudoTimer" && f.mat === mat && f.address === b?.address)?.version ?? null, link: b?.link ?? "none", format: b?.format ?? null, heard: b?.heard ?? 0,
-        match: on === null ? null : { category: on.category, number: on.number }, view: hall.view(mat, t), watching: strip.watching.get(mat) ?? 0, dark: hall.dark.of(mat),
+        match: on === null ? null : { category: on.category, number: on.number }, view: hall.screen(mat, t), watching: strip.watching.get(mat) ?? 0, dark: hall.dark.of(mat),
       };
     }),
     faults: [...core.faults, ...(strip.ok ? [] : [{ code: "STRIP-1" as const, mat: 0, since: s.started }])].map((f) => ({ ...f, cause: FAULTS[f.code][0], remedy: FAULTS[f.code][1] })),

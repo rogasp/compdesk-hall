@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { clean, Wrong } from "./page/template.js";
-import { BUILT_IN, builtIn } from "./page/templates.js";
+import { BUILT_IN, builtIn, whole } from "./page/templates.js";
 import { readFile, replaceFile } from "./store.ts";
 
 const FOLDER = "looks";
@@ -47,7 +47,7 @@ export class Looks {
       const id = /^([0-9a-f]{12})\.json$/.exec(f)?.[1];
       if (id === undefined) continue;
       try {
-        this.all.set(id, keep(clean(readFile(this.folder, f))));
+        this.all.set(id, keep(clean(whole(readFile(this.folder, f)))));
       } catch {
         // Changed by hand, or half a disk: left where it is, and not used.
       }
@@ -72,11 +72,13 @@ export class Looks {
   }
   text = (id: string): string | null => this.all.get(id)?.text ?? null;
 
-  of(mat: number): MatLook {
+  /** `idle`: the mat has no match. */
+  of(mat: number, idle = false): MatLook {
     const id = this.mats[String(mat)] ?? STANDARD;
     const paused = this.paused.has(mat);
-    // The pause is something only a template has.
-    const look = id === STANDARD && !paused ? null : (this.all.get(id) ?? (paused ? this.all.get(STANDARD) : undefined))?.key ?? null;
+    // The pause, and that there are no matches, is something only a template has.
+    const drawn = paused || idle;
+    const look = id === STANDARD && !drawn ? null : (this.all.get(id) ?? (drawn ? this.all.get(STANDARD) : undefined))?.key ?? null;
     return { look, paused };
   }
   /** A template that a mat has now, by its key. No other leaves this computer. */
@@ -91,7 +93,7 @@ export class Looks {
 
   /** A new one, or one of the club's own again. A built-in one is never changed: a copy is made. */
   save(id: string | null, x: unknown): string {
-    const made = keep(clean(x));
+    const made = keep(clean(whole(x)));
     if (made.name.trim() === "") throw new Wrong("name");
     const to = id !== null && this.all.has(id) && !BUILT_IN.includes(id) ? id : randomBytes(6).toString("hex");
     if (!this.all.has(to) && this.own.length >= MAX_OWN) throw new Wrong("too-many-looks");

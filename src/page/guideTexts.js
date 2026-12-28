@@ -283,6 +283,7 @@ export const ROWS = {
   "d.matchof": ["{category}, match {number}", "{category}, match {number}", "{category}, Kampf {number}", "{category}, combat {number}", "{category}, combate {number}"],
   "d.nomatch": ["None right now", "Ingen just nu", "Gerade keiner", "Aucun pour l'instant", "Ninguno ahora mismo"],
   "d.view.none": ["Shows nothing", "Visar inget", "Zeigt nichts", "N'affiche rien", "No muestra nada"],
+  "d.view.idle": ["Shows that there are no matches", "Visar att inga matcher finns", "Zeigt, dass es keine Kämpfe gibt", "Indique qu'il n'y a pas de combat", "Muestra que no hay combates"],
   "d.view.live": ["Shows the score", "Visar ställningen", "Zeigt den Punktestand", "Affiche le score", "Muestra el marcador"],
   "d.view.lost": ["Shows “In progress”, without the score", "Visar ”Pågår”, utan ställning", "Zeigt „Läuft“, ohne Punktestand", "Affiche « En cours », sans le score", "Muestra «En curso», sin el marcador"],
   "d.view.next": ["Shows the next match", "Visar nästa match", "Zeigt den nächsten Kampf", "Affiche le prochain combat", "Muestra el próximo combate"],

@@ -55,6 +55,7 @@ input[type="color"] { width: 36px; height: 32px; padding: 2px; border: 1px solid
 .im { display: flex; flex-wrap: wrap; gap: 10px; }
 .im span { position: relative; width: 86px; height: 56px; border: 1px solid var(--line); border-radius: 6px; background: #fff center / contain no-repeat; }
 .im button { position: absolute; right: -8px; top: -8px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--muted); background: var(--surface); color: var(--fg); line-height: 1; cursor: pointer; }
+.im.logos { margin: 8px 0; } .im.logos span { width: 62px; height: 40px; }
 .code { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; min-height: 460px; white-space: pre; overflow: auto; }
 .chk { list-style: none; padding: 0; display: grid; gap: 8px; font-size: 14px; }
 .chk li { border-left: 4px solid var(--ok); padding: 4px 10px; } .chk .no { border-color: var(--warn); } .chk .so { border-color: var(--line); }

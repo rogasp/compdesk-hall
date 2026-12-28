@@ -10,10 +10,20 @@ import { HOW, time, WORDS } from "/words.js";
 const SCORE = ["ippon", "waza", "yuko"];
 export const FIELDS = [
   ...["white", "blue"].flatMap((s) => ["name", "club", "country", ...SCORE].map((k) => `${s}.${k}`)),
-  "clock", "hold", "category", "mat", "next", "winner.name", "winner.club", "how", "now", "word.mat", "word.now", "word.soon", "word.winner",
+  "clock", "hold", "category", "mat", "next", "winner.name", "winner.club", "how", "now", "idle.tag", "idle.title", "idle.text", "word.mat", "word.now", "word.soon", "word.winner",
 ];
 const SIDE = { white: ["first", 1], blue: ["second", 2] };
 const nameOf = (s, colour, W) => s.name ?? (s.hidden ? W.hidden : colour);
+/** Why there is no match, in words. It never says that all is over while a match is left. */
+function idleOf(v, field, W, mat) {
+  if (v.phase !== "idle") return "";
+  if (field === "tag") return v.why === "done" && v.name ? v.name : `${W.mat} ${mat}`;
+  if (field === "title") return { soon: W.begin, now: W.none, done: W.done }[v.why] ?? "";
+  if (v.why === "soon") return v.category ? W.first.replace("{x}", () => v.category) : "";
+  if (v.why === "done") return v.live ? `${W.thanks} ${W.results}` : W.thanks;
+  const on = (v.going ?? []).map((n) => `${W.onMat} ${n}`);
+  return on.length === 0 ? "" : W.going.replace("{x}", on.length === 1 ? on[0] : `${on.slice(0, -1).join(", ")}${W.and}${on.at(-1)}`);
+}
 /** One field's text. Empty = there is nothing to show, never an old value. */
 export function valueOf(v, field, W, mat) {
   const [a, b] = field.split(".");
@@ -27,6 +37,7 @@ export function valueOf(v, field, W, mat) {
     return String(v.points[SIDE[a][0]][SCORE.indexOf(b)]);
   }
   if (a === "winner") return v.phase !== "win" ? "" : b === "name" ? nameOf(v.winner, W[v.side === 1 ? "white" : "blue"], W) : v.winner.club;
+  if (a === "idle") return idleOf(v, b, W, mat);
   if (a === "word") return W[b];
   if (a === "clock") return v.phase === "lost" ? W.now : v.phase === "live" && v.clock !== null ? time(v.clock) : "";
   if (a === "hold") return v.phase === "live" && v.hold !== null ? String(v.hold.seconds) : "";
@@ -38,7 +49,7 @@ export function valueOf(v, field, W, mat) {
   return v[a] ?? "";
 }
 const fill = (text, get) => text.replace(/\{([a-z]+(?:\.[a-z]+)?)\}/g, (all, k) => (FIELDS.includes(k) ? get(k) : all));
-export const sceneOf = (v) => ({ live: "live", lost: "live", next: "next", rest: "next", win: "win", pause: "pause" })[v.phase] ?? null;
+export const sceneOf = (v) => ({ live: "live", lost: "live", next: "next", rest: "next", win: "win", pause: "pause", idle: "idle" })[v.phase] ?? null;
 
 export function colourOf(c, template, v) {
   if (c === "$winner") return template.palette[v.side === 2 ? "blue" : "white"];
@@ -75,10 +86,17 @@ export class Stage {
   /** Draws all from the beginning. `animate`: things come in the way they are set to. */
   draw(template, scene, view, animate = false) {
     Object.assign(this, { template, scene, view });
-    const objects = scene === null ? [] : template.scenes[scene];
+    const objects = scene === null ? [] : this.placed(template.scenes[scene]);
     this.drawn = objects.filter((o) => o.hidden !== true).map((o) => this.make(o, animate && !this.still));
     this.root.replaceChildren(...this.drawn.map((x) => x.shell));
     this.update(view);
+  }
+  /** Without any logos the texts stand in the middle of the screen. In the page where it is made nothing moves by itself. */
+  placed(objects) {
+    if (this.edit || this.scene !== "idle" || this.template.sponsors?.length > 0 || !objects.some((o) => o.type === "logos")) return objects;
+    const texts = objects.filter((o) => o.type !== "logos" && o.hidden !== true && o.h < HEIGHT);
+    const down = (HEIGHT - Math.min(...texts.map((o) => o.y)) - Math.max(...texts.map((o) => o.y + o.h))) / 2;
+    return objects.map((o) => (texts.includes(o) ? { ...o, y: o.y + down } : o));
   }
   /** What is shown now. Only what differs is touched. */
   update(view) {
@@ -179,18 +197,12 @@ export class Stage {
   }
   image(o, e, x) {
     e.classList.add("st-clip");
-    if (o.images.length === 0) {
+    const ids = o.images.length === 0 && o.sponsors ? (this.template.sponsors ?? []) : o.images;
+    if (ids.length === 0) {
       if (this.edit) e.append(div("st-missing", this.missing));
       return;
     }
-    const all = o.images.slice(0, o.type === "image" ? 1 : undefined).map((id) => {
-      const i = document.createElement("img");
-      i.src = this.template.images[id];
-      i.alt = "";
-      i.draggable = false;
-      i.style.objectFit = o.fit ?? "contain";
-      return i;
-    });
+    const all = ids.slice(0, o.type === "image" ? 1 : undefined).map((id) => this.picture(id, o.fit));
     e.append(...all);
     let was = -1;
     const show = (at) => {
@@ -208,6 +220,46 @@ export class Stage {
     show(0);
     // By the time of day, so that two pages show the same.
     if (all.length > 1) x.move = () => show(Math.floor(Date.now() / 1000 / (o.every ?? 5)) % all.length);
+  }
+  picture(id, fit = "contain") {
+    const i = document.createElement("img");
+    i.src = this.template.images[id];
+    i.alt = "";
+    i.draggable = false;
+    i.style.objectFit = fit;
+    return i;
+  }
+  /** The template's logos on white cards, six at a time. */
+  logos(o, e, x) {
+    const ids = this.template.sponsors ?? [];
+    if (ids.length === 0) {
+      if (this.edit) e.append(div("st-missing", this.missing));
+      return;
+    }
+    const gap = o.h * 0.065;
+    const [w, h] = [(o.w - 2 * gap) / 3, (o.h - gap) / 2];
+    const pages = [];
+    for (let at = 0; at < ids.length; at += 6) {
+      const own = ids.slice(at, at + 6);
+      const across = own.length === 4 ? 2 : Math.min(3, own.length);
+      const page = div("st-logos", ...own.map((id, i) => {
+        const inRow = Math.min(across, own.length - Math.floor(i / across) * across);
+        const card = div("st-logo", this.picture(id));
+        const top = own.length > 3 ? 0 : (o.h - h) / 2;
+        Object.assign(card.style, { left: `${(o.w - inRow * w - (inRow - 1) * gap) / 2 + (i % across) * (w + gap)}px`, top: `${top + Math.floor(i / across) * (h + gap)}px`, width: `${w}px`, height: `${h}px`, borderRadius: `${o.radius ?? 0}px` });
+        return card;
+      }));
+      pages.push(page);
+    }
+    e.append(...pages);
+    let was = -1;
+    const show = (at) => {
+      if (at === was) return;
+      was = at;
+      pages.forEach((p, n) => (p.style.opacity = n === at ? "1" : "0"));
+    };
+    show(0);
+    if (pages.length > 1) x.move = () => show(Math.floor(Date.now() / 1000 / (o.every ?? 8)) % pages.length);
   }
   slides(o, e, x) {
     this.image(o, e, x);

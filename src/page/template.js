@@ -8,7 +8,7 @@ export const FORMAT = "compdesk-screen-template/2";
 /** Pictures and all. */
 export const MAX_BYTES = 4 * 1024 * 1024;
 export const [WIDTH, HEIGHT] = [1920, 1080];
-export const SCENES = ["live", "next", "win", "pause"];
+export const SCENES = ["live", "next", "win", "pause", "idle"];
 export const PALETTE = ["accent", "white", "blue", "ink", "dark", "light"];
 /** They come with the program, so that all works without internet. */
 export const FONTS = {
@@ -19,8 +19,8 @@ export const FONTS = {
   Oswald: [500, 700],
   "Big Shoulders Display": [700, 900],
 };
-export const TYPES = ["box", "text", "ticker", "image", "slides", "shido", "confetti"];
-const MAX = { objects: 120, images: 40, text: 2000, name: 60 };
+export const TYPES = ["box", "text", "ticker", "image", "slides", "logos", "shido", "confetti"];
+const MAX = { objects: 120, images: 40, sponsors: 30, text: 2000, name: 60 };
 
 /** What is wrong, as a code the page has words for, and where. */
 export class Wrong extends Error {
@@ -97,12 +97,14 @@ const FIELDS_OF = {
   text: { ...EVERY, ...WORDS },
   ticker: { ...EVERY, ...WORDS, speed: number(10, 1000) },
   image: { ...EVERY, ...PICTURES },
-  slides: { ...EVERY, ...PICTURES },
+  /** `sponsors`: without pictures of its own it shows the template's logos. */
+  slides: { ...EVERY, ...PICTURES, sponsors: yes },
+  logos: { ...EVERY, every: number(1, 120) },
   shido: { ...EVERY, who: one("white", "blue"), align: one("left", "right") },
   confetti: { ...EVERY, colors: list(color, 8) },
 };
 /** What each kind cannot be drawn without. */
-const NEEDS = { text: ["text", "font", "size", "color"], ticker: ["text", "font", "size", "color"], image: ["images"], slides: ["images"], shido: ["who"], confetti: ["colors"], box: [] };
+const NEEDS = { text: ["text", "font", "size", "color"], ticker: ["text", "font", "size", "color"], image: ["images"], slides: ["images"], logos: [], shido: ["who"], confetti: ["colors"], box: [] };
 
 /** A template that is safe to draw, or `Wrong`. What is not known here is left out. */
 export function clean(x) {
@@ -130,6 +132,9 @@ export function clean(x) {
     }),
   );
   if (drawn.live.length === 0) throw new Wrong("empty");
+  /** The logos, put in once and shown in several scenes. */
+  const sponsors = list(imageId, MAX.sponsors)(own(x, "sponsors") ?? [], "sponsors");
+  for (const id of sponsors) used.add(id);
   const kept = {};
   for (const id of used) {
     const data = own(images, id);
@@ -137,7 +142,7 @@ export function clean(x) {
     if (typeof data !== "string" || !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Wrong("image", id);
     kept[id] = data;
   }
-  const template = { format: FORMAT, name: words(MAX.name)(own(x, "name") ?? "", "name"), palette: colours, scenes: drawn, images: kept };
+  const template = { format: FORMAT, name: words(MAX.name)(own(x, "name") ?? "", "name"), palette: colours, scenes: drawn, sponsors, images: kept };
   if (JSON.stringify(template).length > MAX_BYTES) throw new Wrong("big");
   return template;
 }

@@ -7,7 +7,8 @@
  */
 import { call, CloudError } from "./cloud.ts";
 import type { Children } from "./follow.ts";
-import { NOBODY, type Chosen } from "./followCloud.ts";
+import { NOBODY } from "./follow.ts";
+import type { Chosen } from "./followCloud.ts";
 import type { Listening } from "./listening.ts";
 
 const TIMEOUT_MS = 10_000;

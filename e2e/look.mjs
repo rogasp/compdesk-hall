@@ -24,6 +24,7 @@ const live = (more = {}) => ({ phase: "live", ...people, points: { first: [0, 1,
 const VIEWS = {
   live: live(), hold: live({ hold: { seconds: 7, side: 2 } }), next: { phase: "next", ...people }, rest: { phase: "rest", ...people, side: 1, clock: 290 },
   win: { phase: "win", category: people.category, side: 2, method: "ippon", winner: people.second },
+  now: { phase: "idle", why: "now", going: [2, 3] }, soon: { phase: "idle", why: "soon", category: people.category }, done: { phase: "idle", why: "done", name: "Trial Open", live: true },
 };
 let view = VIEWS.live;
 const looks = new Looks(path.join(tmp, "strip"));
@@ -71,6 +72,36 @@ for (const id of ["standard", "gala", "corner", "club", "tv"]) {
   await sleep(500);
   ok(`${id}: ${id === "standard" ? "drawn as it always was" : "drawn from the template"}`, (await page.locator(".stage").count()) === (id === "standard" ? 0 : 1));
 }
+// No matches: in words, with the club's logos, and in the middle without any.
+const svg = (n) => page.evaluate((n) => {
+  const c = Object.assign(document.createElement("canvas"), { width: 440, height: 180 });
+  const g = c.getContext("2d");
+  g.fillStyle = `hsl(${n * 47} 70% 35%)`;
+  g.font = "bold 60px Arial";
+  g.fillText(`Logo ${n}`, 60, 110);
+  return c.toDataURL("image/png");
+}, n);
+const { builtIn } = await import("../src/page/templates.js");
+view = VIEWS.now;
+for (const n of [0, 1, 2, 4, 5, 6, 8]) {
+  const x = builtIn("gala");
+  for (let i = 1; i <= n; i++) {
+    x.images[`l${i}`] = await svg(i);
+    x.sponsors.push(`l${i}`);
+  }
+  looks.use(1, looks.save(null, { ...x, name: `Logos ${n}` }));
+  await sleep(900);
+  const seen = await page.evaluate(() => {
+    const box = (e) => e.getBoundingClientRect();
+    const cards = [...document.querySelectorAll(".st-logo")].map(box);
+    const apart = cards.every((a, i) => cards.every((b, j) => i === j || Math.floor(i / 6) !== Math.floor(j / 6) || a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+    const title = box([...document.querySelectorAll(".st-o")].find((e) => e.innerText.includes("Inga fler matcher")));
+    return { cards: cards.length, apart, inside: cards.every((r) => r.left >= 240 && r.right <= 1680 && r.bottom <= 960), title: Math.round(title.top), text: document.body.innerText.includes("matta 2 och matta 3") };
+  });
+  ok(`${n} logos ${JSON.stringify(seen)}`, seen.cards === n && seen.apart && seen.inside && seen.text && (n === 0) === (seen.title > 300));
+  await page.screenshot({ path: `${out}logos-${n}.png` });
+}
+view = VIEWS.live;
 // Contact lost: the score must go, and the names stay.
 looks.use(1, "gala");
 await sleep(600);
@@ -133,6 +164,16 @@ try {
   ok("two pictures in a slideshow", (await p.locator(".wrap .st-o img").count()) === 2);
   await sleep(600);
   await p.screenshot({ path: `${out}page-object.png` });
+  await p.setInputFiles("#sponsor-file", [{ name: "a.jpg", mimeType: "image/jpeg", buffer: jpg }, { name: "b.png", mimeType: "image/png", buffer: png }]);
+  await p.waitForSelector("#sponsors span:nth-child(2)");
+  await p.click('[data-scene="idle"]');
+  await sleep(700);
+  ok("the logos are in the scene for no matches", (await p.locator(".wrap .st-logo img").count()) === 2);
+  await p.screenshot({ path: `${out}page-idle.png` });
+  await p.click('[data-scene="pause"]');
+  ok("and in the pause", (await p.locator(".wrap .st-o img").count()) === 2);
+  await p.click('[data-unlogo="1"]');
+  ok("one is taken away", (await p.locator("#sponsors span").count()) === 1);
   await p.fill("#name", "Vår gala");
   await p.click("#save");
   await p.waitForFunction(() => document.querySelector("#said").textContent !== "");

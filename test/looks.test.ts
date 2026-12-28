@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { StripView } from "../src/follow.ts";
 import { Looks } from "../src/looks.ts";
 import { clean, MAX_BYTES, SCENES } from "../src/page/template.js";
-import { BUILT_IN, builtIn } from "../src/page/templates.js";
+import { BUILT_IN, builtIn, whole } from "../src/page/templates.js";
 import { LOOK_ROWS } from "../src/page/lookTexts.js";
 import { Strip } from "../src/strip.ts";
 
@@ -116,4 +116,28 @@ test("the strip's address gives only the templates that a mat has", async (t) =>
   assert.equal(clean(await res.json()).format, builtIn("tv").format);
   for (const p of ["/look", "/looks.json", "/look/file.json", "/look.js", "/look/save"]) assert.equal((await fetch(at + p)).status, 404, p);
   assert.match((await fetch(`${at}/mat/1`)).headers.get("content-security-policy") ?? "", /img-src data:/);
+});
+
+test("the logos are kept once, and an older template gets the scene for no matches", (t) => {
+  const x = made((x) => {
+    x.images = { a: DOT, b: DOT };
+    x.sponsors = ["a"];
+  });
+  assert.deepEqual([clean(x).sponsors, Object.keys(clean(x).images)], [["a"], ["a"]]);
+  assert.equal(code(() => clean(made((y) => (y.sponsors = ["gone"])))), "image");
+  assert.equal(code(() => clean(made((y) => (y.sponsors = Array(31).fill("a"))))), "many");
+  const old = made((y) => {
+    delete y.scenes.idle;
+    delete y.sponsors;
+    for (const o of y.scenes.pause) delete o.sponsors;
+  });
+  const looks = new Looks(folder(t));
+  const kept = JSON.parse(looks.text(looks.save(null, old)) ?? "") as Any;
+  assert.ok(kept["scenes"].idle.length > 0 && kept["scenes"].pause.some((o: Any) => o["sponsors"] === true));
+  // Taken away by the organiser: stays away.
+  const none = made((y) => (y.scenes.idle = []));
+  assert.deepEqual(clean(whole(none)).scenes["idle"], []);
+  assert.deepEqual([whole(null), whole({ scenes: 1 })], [null, { scenes: 1 }]);
+  assert.equal(looks.of(1).look, null);
+  assert.ok(looks.of(1, true).look !== null, "also a mat without a choice says that there are no matches");
 });

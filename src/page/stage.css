@@ -10,6 +10,9 @@
 .st-o .st-line { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; padding-block: .35em; margin-block: -.35em; }
 .st-o .st-cap { font: 600 11px/1.5 Inter, system-ui, sans-serif; opacity: .75; }
 .st-o img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .7s, transform .7s; }
+.st-o .st-logos { position: absolute; inset: 0; transition: opacity .7s; }
+.st-o .st-logo { position: absolute; background: #fff; overflow: hidden; }
+.st-o .st-logo img { inset: 9% 7%; width: 86%; height: 82%; }
 .st-o .st-tick { position: absolute; top: 0; height: 100%; display: flex; align-items: center; will-change: transform; font-variant-numeric: tabular-nums; }
 .st-o.st-cards { flex-direction: row; }
 .st-o.st-cards > div { height: 100%; background: #f5cc2e; }
@@ -30,7 +33,7 @@
 @media (prefers-reduced-motion: reduce) {
   .stage > [class^="in-"] { animation: none; }
   .st-o .st-falls { display: none; }
-  .st-o img { transition: none; }
+  .st-o img, .st-o .st-logos { transition: none; }
 }
 @font-face { font-family: "Archivo"; font-weight: 500; src: url("/archivo-latin-ext-500.woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02FF, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0; }
 @font-face { font-family: "Archivo"; font-weight: 500; src: url("/archivo-latin-500.woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }

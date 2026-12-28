@@ -311,3 +311,33 @@ test("docs/faults.md says the same as the program", () => {
   const doc = fs.readFileSync(new URL("../docs/faults.md", import.meta.url), "utf8");
   for (const [code, [cause, remedy]] of Object.entries(FAULTS)) assert.ok(doc.includes(`| ${code} | ${cause} | ${remedy} |`), code);
 });
+
+test("a mat without matches: soon, none right now, and done only when nothing is left anywhere", () => {
+  const h = hall();
+  const match = (category: number, number: number, first: number, second: number, points = 0) => ({ category, number, first, second, firstScore: 0, secondScore: 0, firstPoints: points, secondPoints: 0 });
+  const matches = (...changed: ReturnType<typeof match>[]) => h.take({ k: "matches", changed, gone: [] });
+  const queue = (mat: number, name: string | null) => h.take({ k: "queue", mat, queue: name === null ? [] : [{ category: name, number: 1, first: named(ADULT), second: named(CHILD) }] });
+  const idle = (mat: number) => h.core.idle(mat);
+  h.take({ k: "classes", changed: [{ index: 10002, name: "Trial B8", mat: 2, group: 1, system: 0, count: 2, table: 0 }], gone: [] });
+  assert.equal(idle(2), null, "not asked about yet");
+  matches(match(10001, 1, 10, 11), match(10001, 2, 0, 0), match(10002, 1, 12, 13), match(10002, 2, 1, 12));
+  queue(2, "Trial B8");
+  assert.deepEqual([idle(1), idle(2)], [{ why: "soon", category: "Trial A8" }, { why: "soon", category: "Trial B8" }]);
+  matches(match(10001, 1, 10, 11, 10));
+  assert.deepEqual([idle(1), idle(2)?.why], [null, "soon"], "the mat has begun and has more: only the moment between two matches");
+  queue(1, null);
+  assert.deepEqual(idle(1), { why: "now", going: [2] });
+  matches(match(10002, 1, 12, 13, 7));
+  queue(2, null);
+  assert.deepEqual(idle(2), { why: "now", going: [] }, "a match still waits for who will be in it");
+  matches(match(10001, 2, 10, 14, 1));
+  assert.deepEqual([idle(1), idle(2)], [{ why: "done" }, { why: "done" }], "an empty place is no match");
+  h.take({ k: "program", link: "JS-2" });
+  assert.deepEqual(idle(1), { why: "done" }, "JudoShiai is closed at the end of the day");
+  h.take({ k: "classes", changed: [{ index: 10003, name: "Trial C8", mat: 1, group: 1, system: 0, count: 2, table: 0 }], gone: [] });
+  assert.equal(idle(1)?.why, "now", "a class that is not drawn yet");
+  matches(match(10003, 1, 20, 21, 10), match(10003, 2, 21, 20, 0), match(10003, 3, 20, 21));
+  assert.equal(idle(1)?.why, "now");
+  matches({ ...match(10003, 2, 21, 20), secondPoints: 10 }, match(10003, 3, 1, 1));
+  assert.deepEqual(idle(1), { why: "done" }, "best of three: two wins, and the third is never fought");
+});

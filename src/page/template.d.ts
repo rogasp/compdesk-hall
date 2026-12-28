@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-export type Template = { format: string; name: string; palette: Record<string, string>; scenes: Record<string, Record<string, unknown>[]>; images: Record<string, string> };
+export type Template = { format: string; name: string; palette: Record<string, string>; scenes: Record<string, Record<string, unknown>[]>; sponsors: string[]; images: Record<string, string> };
 export const FORMAT: string;
 export const MAX_BYTES: number;
 export const WIDTH: number;

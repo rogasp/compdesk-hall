@@ -129,7 +129,7 @@ function leave() {
   scene = null;
 }
 function draw(v) {
-  document.body.classList.toggle("full", v.phase === "next" || v.phase === "rest" || v.phase === "win" || v.phase === "pause");
+  document.body.classList.toggle("full", v.phase === "next" || v.phase === "rest" || v.phase === "win" || v.phase === "pause" || v.phase === "idle");
   const key = v.look;
   if (key !== undefined && template?.key !== key && asked !== key && performance.now() > askAgain) void ask(key);
   // Not here yet: what was drawn before stays for that moment.
@@ -177,8 +177,8 @@ source.addEventListener("beat", () => {
   draw(last);
 });
 const lost = () => {
-  // A pause says nothing that can be old.
-  if (last.phase === "pause") return;
+  // A pause says nothing that can be old, and neither does "all matches are done".
+  if (last.phase === "pause" || (last.phase === "idle" && last.why === "done")) return;
   const look = last.look === undefined ? {} : { look: last.look };
   draw(last.phase === "live" || last.phase === "lost" ? { phase: "lost", category: last.category, first: last.first, second: last.second, ...look } : { phase: "none", ...look });
 };
