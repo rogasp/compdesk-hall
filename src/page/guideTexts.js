@@ -168,6 +168,8 @@ export const ROWS = {
   "show.resultsp": ["When a category is finished", "När en klass är klar", "Wenn eine Klasse fertig ist", "Quand une catégorie est terminée", "Cuando termina una categoría"],
   "show.stream": ["Strip for the stream", "Remsa till streamen", "Leiste für den Stream", "Bandeau pour le stream", "Faldón para la retransmisión"],
   "show.streamp": ["One address for each mat, for OBS", "En adress per matta till OBS", "Eine Adresse pro Matte für OBS", "Une adresse par tapis pour OBS", "Una dirección por tatami para OBS"],
+  "show.listed": ["In the list of competitions", "I listan över tävlingar", "In der Liste der Wettkämpfe", "Dans la liste des compétitions", "En la lista de competiciones"],
+  "show.listedp": ["The name and date are on live.compdesk.app and can be found with Google. The athletes are not in search engines.", "Namn och datum syns på live.compdesk.app och går att hitta med Google. Deltagarna finns inte i sökmotorer.", "Name und Datum stehen auf live.compdesk.app und sind mit Google zu finden. Die Teilnehmenden sind nicht in Suchmaschinen.", "Le nom et la date figurent sur live.compdesk.app et se trouvent avec Google. Les participants ne sont pas dans les moteurs de recherche.", "El nombre y la fecha aparecen en live.compdesk.app y se encuentran con Google. Los participantes no están en los buscadores."],
   "kids.h": ["Children under {age}", "Barn under {age} år", "Kinder unter {age} Jahren", "Enfants de moins de {age} ans", "Menores de {age} años"],
   "kids.first": ["First name only", "Bara förnamn", "Nur Vorname", "Prénom seulement", "Solo el nombre"],
   "kids.full": ["Whole name", "Hela namnet", "Ganzer Name", "Nom complet", "Nombre completo"],

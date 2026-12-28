@@ -17,7 +17,7 @@ const WAIT_MS = 20_000;
 
 export type Show = { mats: boolean; tree: boolean; results: boolean; stream: boolean };
 type Page = {
-  show: Show; children: Children; childAge: number; slug: string | null; url: string | null; previewKey: string | null;
+  show: Show; children: Children; childAge: number; listed?: boolean; slug: string | null; url: string | null; previewKey: string | null;
   agreement: { version: string } | null; open: boolean; canOpen: boolean; approved: boolean;
 };
 /** The agreements every club accepts once (S2.52). A CompDesk from before has none. */
@@ -264,7 +264,7 @@ export class Guide {
     const agreement = agreed === "" ? {} : { agreement: agreed };
     this.page = await this.call<Page>("PUT", `/events/${eventId}/live-page`, {
       show: { mats: show["mats"] === true, tree: show["tree"] === true, results: show["results"] === true, stream: show["stream"] === true },
-      children: x["children"], childAge: x["childAge"], ...agreement,
+      children: x["children"], childAge: x["childAge"], ...(typeof x["listed"] === "boolean" ? { listed: x["listed"] } : {}), ...agreement,
     });
     const { children, childAge, open } = this.page;
     // Here first, so that the first thing that is sent already follows the choice.
