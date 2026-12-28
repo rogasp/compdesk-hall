@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The page for the person at the computer in listening mode. Only this computer can open it. */
+import crypto from "node:crypto";
 import http from "node:http";
 import { FAULTS } from "./faults.ts";
 import { door, type Door } from "./door.ts";
 import { Guide } from "./guide.ts";
 import type { Listening, Step } from "./listening.ts";
+import { isChild, shownName } from "./follow.ts";
 import { hallOnly } from "./hallNet.ts";
 import type { Looks } from "./looks.ts";
 import { MAX_BYTES, Wrong } from "./page/template.js";
@@ -32,6 +34,11 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
     }),
     faults: [...core.faults, ...(strip.ok ? [] : [{ code: "STRIP-1" as const, mat: 0, since: s.started }])].map((f) => ({ ...f, cause: FAULTS[f.code][0], remedy: FAULTS[f.code][1] })),
     cloud: hall.cloud === null ? null : { state: hall.cloud.state, sent: hall.cloud.sent },
+    /** The live page, and the competition it is about: not always the one that is open in JudoShiai. */
+    live: { paired: hall.pairedTo !== null, open: hall.chosen?.open ?? false, other: hall.other, shows: hall.shows },
+    name: s.info.name ?? "",
+    // On the deaf ones it does not go dark by itself: we do not hear what their timers load.
+    hiding: { auto: hall.hidden.auto, count: hall.hidden.count, deaf: core.mats.filter((m) => s.boards[m]?.link !== "up" || core.faults.some((f) => f.mat === m)) },
     strip: { port: strip.port, addresses: strip.addresses },
     settings: { judoshiai: hall.settings.judoshiai, hasPassword: hall.settings.password !== "", timers: hall.settings.timers },
   };
@@ -39,12 +46,14 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
 export type FollowStatus = ReturnType<typeof followStatusOf>;
 
 /** The pages are drawn in the browser, from what the program knows and in the person's language. */
-const html = (script: string, ...styles: string[]) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title>${["guide.css", ...styles].map((s) => `<link rel="stylesheet" href="/${s}">`).join("")}<body><main id="view"></main><script type="module" src="/${script}"></script></body></html>`;
+const html = (cloud: boolean, script: string, ...styles: string[]) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title>${["guide.css", ...styles].map((s) => `<link rel="stylesheet" href="/${s}">`).join("")}<body${cloud ? " data-cloud" : ""}><nav id="menu"></nav><main id="view"></main><script type="module" src="/shell.js"></script><script type="module" src="/${script}"></script></body></html>`;
+/** One script for each choice in the menu. The live page is there only with CompDesk, and the look has its own head. */
+const PAGES: Record<string, string> = { "/today": "today.js", "/people": "people.js", "/stream": "stream.js", "/help": "help.js" };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'";
 const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": CSP };
 /** The club's own pictures are in the template itself. */
 const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": `${CSP}; img-src 'self' data:` };
-const PAGE_FILES = { ...files("guide.js", "common.js", "details.js", "guideTexts.js", "lookTexts.js", "guide.css", "hide.js", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
+const PAGE_FILES = { ...files("shell.js", "today.js", "stream.js", "people.js", "help.js", "guide.js", "common.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
 /** The whole body, or nothing when it is too long. Put together before it is read: a letter can be cut between two parts. */
 function read(req: http.IncomingMessage, then: (body: string) => void, max = 4000): void {
   const parts: Buffer[] = [];
@@ -91,20 +100,27 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       strip: { port: s.port, addresses: s.addresses },
     };
   };
-  /** Whom to hide, and what is dark. Only on this computer's own page: it has the names. */
-  const hideNow = (q: string) => {
-    const { info, athletes } = hall.core.state;
+  /**
+   * Everyone in JudoShiai, how each is shown to others, and who is hidden. Only on this computer's own
+   * page: it has the names. `had` = what the page has already: then the rows are not sent once more.
+   */
+  const peopleNow = (had: string) => {
+    const { core, hidden } = hall;
+    const { info, athletes } = core.state;
+    const year = info.year ?? new Date().getFullYear();
     const all = Object.values(athletes);
-    const word = q.trim().toLowerCase();
-    const found = word.length < 2 ? [] : all.filter((a) => !hall.hidden.chosen(a, info) && `${a.first} ${a.last} ${a.first}`.toLowerCase().includes(word));
-    return {
-      auto: hall.hidden.auto, broken: hall.hidden.broken, told: hall.told, athletes: all.length,
-      people: hall.hidden.list(all, info),
-      found: found.sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first)).slice(0, 20).map(({ index, last, first, club, category }) => ({ index, last, first, club, category })),
-      more: found.length > 20,
-      // On these it does not go dark by itself: we do not hear what their timers load.
-      deaf: hall.core.mats.filter((m) => hall.core.state.boards[m]?.link !== "up" || hall.core.faults.some((f) => f.mat === m)),
-    };
+    const seen = new Set<number>();
+    const rows = all.map((a) => {
+      const id = hidden.which(a, info);
+      if (id >= 0) seen.add(id);
+      const { index, last, first, club, country, born, category } = a;
+      return { index, id: id < 0 ? null : id, last, first, club, country, born, category, as: hidden.isHidden(a, info) ? null : Object.values(shownName(a, isChild(born, year, core.childAge), core.children)).filter(Boolean).join(" ") };
+    });
+    // Hidden, but not in the list now: JudoShiai is off, or it is another competition. They can be shown again all the same.
+    const away = hidden.list.flatMap((p, id) => (seen.has(id) ? [] : [{ index: null, id, last: p.last, first: p.first, club: "", country: "", born: 0, category: "", as: null }]));
+    const list = { rows: [...rows, ...away], kept: hidden.list };
+    const version = crypto.createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0, 16);
+    return { version, broken: hidden.broken, told: hall.told, athletes: all.length, ...(version === had ? {} : list) };
   };
   const hideActions: Record<string, (x: Record<string, unknown>) => string | null> = {
     "/dark": (x) => {
@@ -156,11 +172,19 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
     const seen = /^[a-z0-9.-]+$/i.test(host) && host !== "localhost" && host !== "127.0.0.1" ? { ...info, addresses: [host, ...info.addresses.filter((a) => a !== host)] } : info;
     if (req.method === "GET") {
       const url = (req.url ?? "/").split("?")[0] ?? "/";
+      const page = (script: string) => send(res, 200, "text/html; charset=utf-8", html(guide !== null, script), PAGE_HEAD);
+      const to = (location: string) => send(res, 303, "text/plain", "", { location });
+      // The first time the guide comes by itself. After that: how it is today.
+      if (url === "/") return to(guide !== null && hall.pairedTo === null ? "/live" : "/today");
+      if (Object.hasOwn(PAGES, url)) return page(PAGES[url] ?? "");
+      // As they were called before.
+      if (url === "/hide") return to("/people");
+      if (url === "/details") return to("/help");
       if (guide !== null) {
-        if (url === "/") return send(res, 200, "text/html; charset=utf-8", html("guide.js"), PAGE_HEAD);
+        if (url === "/live") return page("guide.js");
         if (url === "/guide.json") {
           guide.keep();
-          return send(res, 200, "application/json", JSON.stringify(guide.now(hall.core.mats.map((m) => `http://${seen.addresses[0] ?? "127.0.0.1"}:${String(seen.port)}/mat/${String(m)}`))));
+          return send(res, 200, "application/json", JSON.stringify(guide.now()));
         }
         if (url === "/same-day.json") {
           const club = new URLSearchParams((req.url ?? "").split("?")[1]).get("club") ?? "";
@@ -171,21 +195,18 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
           return void guide.agreement(lang).then((x) => send(res, 200, "application/json", JSON.stringify(x)), () => send(res, 502, "text/plain", "no answer"));
         }
       }
-      if (url === "/hide") return send(res, 200, "text/html; charset=utf-8", html("hide.js"), PAGE_HEAD);
-      if (url === "/hide.json") return send(res, 200, "application/json", JSON.stringify(hideNow(new URLSearchParams((req.url ?? "").split("?")[1]).get("q") ?? "")));
+      if (url === "/people.json") return send(res, 200, "application/json", JSON.stringify(peopleNow(new URLSearchParams((req.url ?? "").split("?")[1]).get("had") ?? "")));
       if (url === "/faults.json") return send(res, 200, "application/json", JSON.stringify(FAULTS));
       if (sendFile(res, PAGE_FILES, url, { "cache-control": "no-store", "x-content-type-options": "nosniff" })) return;
       if (looks !== null) {
-        if (url === "/look") return send(res, 200, "text/html; charset=utf-8", html("look.js", "stage.css", "look.css"), LOOK_HEAD);
+        if (url === "/look") return send(res, 200, "text/html; charset=utf-8", html(guide !== null, "look.js", "stage.css", "look.css"), LOOK_HEAD);
         if (url === "/looks.json") return send(res, 200, "application/json", JSON.stringify(looksNow(looks, seen)));
         if (url === "/look/file.json") {
           const text = looks.text(new URLSearchParams((req.url ?? "").split("?")[1]).get("id") ?? "");
           return text === null ? send(res, 404, "text/plain", "not found") : send(res, 200, "application/json", text);
         }
       }
-      const s = followStatusOf(hall, seen);
-      if (req.url === "/status.json") return send(res, 200, "application/json", JSON.stringify(s));
-      if (url === "/details" || url === "/") return send(res, 200, "text/html; charset=utf-8", html("details.js"), PAGE_HEAD);
+      if (req.url === "/status.json") return send(res, 200, "application/json", JSON.stringify(followStatusOf(hall, seen)));
     }
     const what = /^\/guide\/([a-z]{1,20})$/.exec(req.url ?? "")?.[1];
     if (guide !== null && req.method === "POST" && what !== undefined) {
@@ -225,7 +246,7 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
     if (req.headers.origin !== `http://${req.headers.host ?? ""}`) return send(res, 403, "text/plain", "wrong page");
     const asJson = req.headers.accept === "application/json";
     read(req, (body) => void Promise.resolve(action(new URLSearchParams(body))).then(
-      (x) => (asJson ? send(res, 200, "application/json", JSON.stringify(x)) : send(res, 303, "text/plain", "", { location: "/details" })),
+      (x) => (asJson ? send(res, 200, "application/json", JSON.stringify(x)) : send(res, 303, "text/plain", "", { location: "/help" })),
       () => send(res, 500, "text/plain", "failed"),
     ));
   }));

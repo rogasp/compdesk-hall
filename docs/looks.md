@@ -1,6 +1,6 @@
 # The strip's look
 
-The page **The strip's look** (from the guide's first page, or `http://localhost:4380/look`)
+The page **The strip's look** (under **Stream** in the menu, or `http://localhost:4380/look`)
 decides how the score looks in the stream. It opens only on this computer.
 
 - **Templates.** Five come with the program: Standard, Final night, Small corner, Club colours,

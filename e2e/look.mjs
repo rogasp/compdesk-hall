@@ -121,7 +121,7 @@ try {
   await p.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 - 60, { steps: 5 });
   await p.mouse.up();
   const after = await p.locator(".frame").boundingBox();
-  ok("it can be dragged", Math.abs(after.x - box.x - 90) < 9 && Math.abs(after.y - box.y + 60) < 9);
+  ok(`it can be dragged ${after.x - box.x} ${after.y - box.y}`, Math.abs(after.x - box.x - 90) < 9 && Math.abs(after.y - box.y + 60) < 9);
   await p.click("#undo");
   ok("and undone", Math.abs((await p.locator(".frame").boundingBox()).x - box.x) < 2);
   await p.click("#redo");

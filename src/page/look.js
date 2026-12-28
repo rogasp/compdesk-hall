@@ -53,7 +53,7 @@ function view() {
 }
 
 document.title = "CompDesk";
-$("view").innerHTML = `<header class="top"><a class="b" href="/">${t("back")}</a><h1 class="grow">${w("title")}</h1><input class="t" id="name" maxlength="60" aria-label="${w("name")}">
+$("view").innerHTML = `<header class="top"><a class="b" href="/stream">${t("back")}</a><h1 class="grow">${w("title")}</h1><input class="t" id="name" maxlength="60" aria-label="${w("name")}">
 <button class="b" id="undo">${w("undo")}</button><button class="b" id="redo">${w("redo")}</button><button class="b" id="open">${w("open")}</button><button class="b" id="file">${w("file")}</button><button class="b p" id="save">${w("save")}</button>
 <input type="file" id="template-file" accept=".json,application/json" hidden><input type="file" id="picture-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></header>
 <p id="said" role="status"></p>

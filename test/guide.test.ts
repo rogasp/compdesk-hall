@@ -221,8 +221,8 @@ test("a person who is hidden loses the name in CompDesk too, also while JudoShia
   x.program.close();
   await until(() => x.h.core.state.program.link !== "ok", 8000);
   const post = async (what: string, body: Json) => ((await (await fetch(`${x.url}/hide/${what}`, { method: "POST", headers: { origin: x.url }, body: JSON.stringify(body) })).json()) as { error: string | null }).error;
-  const page = async () => (await (await fetch(`${x.url}/hide.json?q=namn3`)).json()) as { told: boolean; found: { index: number; last: string; first: string }[]; people: { id: number; last: string; first: string }[] };
-  const [person] = (await page()).found;
+  const page = async () => (await (await fetch(`${x.url}/people.json`)).json()) as { told: boolean; rows: { index: number; id: number | null; last: string; first: string; as: string | null }[]; kept: { last: string; first: string }[] };
+  const person = (await page()).rows.find((p) => p.last === "PROVNAMN3");
   x.cloud.down = true;
   assert.equal(await post("add", { ...person }), null);
   assert.equal((await page()).told, false);
@@ -232,7 +232,7 @@ test("a person who is hidden loses the name in CompDesk too, also while JudoShia
   assert.equal((await page()).told, true);
   assert.doesNotMatch(kept(), /PROVNAMN3/);
   assert.match(kept(), /PROVNAMN4/);
-  assert.equal(await post("show", { ...(await page()).people[0] }), null);
+  assert.equal(await post("show", { id: 0, ...(await page()).kept[0] }), null);
   await until(() => kept().includes("PROVNAMN3"));
 });
 
@@ -327,8 +327,12 @@ test("only its own page may press, and the page and its files are served without
   const page = await fetch(x.url);
   assert.match(page.headers.get("content-security-policy") ?? "", /^default-src 'none'; script-src 'self';/);
   for (const f of ["guide.js", "guideTexts.js", "guide.css", "inter-latin-500.woff2", "faults.json", "agreement.json?lang=sv"]) assert.equal((await fetch(`${x.url}/${f}`)).status, 200, f);
-  assert.match(await (await fetch(`${x.url}/details`)).text(), /src="\/details\.js"/);
-  for (const f of ["common.js", "details.js"]) assert.equal((await fetch(`${x.url}/${f}`)).status, 200, f);
+  // The guide comes by itself until there is a pairing; what the pages were called before still leads there.
+  for (const [from, to] of [["", "live"], ["details", "help"], ["hide", "people"]] as const) assert.equal((await fetch(`${x.url}/${from}`)).url, `${x.url}/${to}`);
+  assert.match(await (await fetch(`${x.url}/live`)).text(), /<body data-cloud>.*src="\/guide\.js"/);
+  await ready(x);
+  assert.equal((await fetch(x.url)).url, `${x.url}/today`);
+  for (const f of ["common.js", "help.js"]) assert.equal((await fetch(`${x.url}/${f}`)).status, 200, f);
 });
 
 test("every text is there in five languages, and the page asks for none that is missing", async () => {
@@ -339,10 +343,11 @@ test("every text is there in five languages, and the page asks for none that is 
     for (const x of row) assert.equal(holes(x), holes(row[0] ?? ""), k);
   }
   for (const [l] of LANGS.slice(1)) for (const c of Object.keys(FAULTS)) assert.equal(OTHER[l ?? ""]?.[c]?.length, 2, `${String(l)} ${c}`);
-  const js = fs.readFileSync(new URL("../src/page/guide.js", import.meta.url), "utf8");
-  for (const [, k] of js.matchAll(/\bt\("([\w.-]+)"/g)) assert.ok(ROWS[k ?? ""], String(k));
-  const details = fs.readFileSync(new URL("../src/page/details.js", import.meta.url), "utf8");
-  for (const [, k] of details.matchAll(/\bt\("([\w.-]+)"/g)) assert.ok(ROWS[k ?? ""], String(k));
+  for (const f of ["shell", "common", "today", "people", "stream", "help", "guide", "look"]) {
+    const js = fs.readFileSync(new URL(`../src/page/${f}.js`, import.meta.url), "utf8");
+    for (const [, k] of js.matchAll(/\bt\((?:[^()"`]*\? )?"([\w.-]+)"(?: : "([\w.-]+)")?/g)) assert.ok(ROWS[k ?? ""], `${f}: ${String(k)}`);
+  }
+  for (const k of ["menu.today", "menu.people", "menu.stream", "menu.live", "menu.help", "people.first", "people.last", "people.club", "people.country", "people.born", "people.category"]) assert.ok(ROWS[k], k);
   // The ones that are put together from a state.
   for (const k of ["not-paired", "starting", "online", "offline", "ended", "not-following"]) assert.ok(ROWS[`d.cloud.${k}`], k);
   for (const k of ["none", "live", "lost", "next", "rest", "win"]) assert.ok(ROWS[`d.view.${k}`], k);

@@ -7,9 +7,18 @@ listens, and shows the score of each mat as a strip for the stream.
 npm run follow
 ```
 
-Open <http://localhost:4380> on the same computer. With `--cloud` the guide opens there; the
-technical page (settings, check, log, error report) is at `/details`. Without `--cloud` it is
-the first page. It is its own start: JudoShiai
+Open <http://localhost:4380> on the same computer. One menu has everything:
+
+| Choice                    | What it is for                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| **Today** (`/today`)      | Does everything work now? Darken a mat                                            |
+| **Participants** (`/people`) | Everyone in JudoShiai, with search, choices and sorting. How each is shown, and whom to hide |
+| **Stream** (`/stream`)    | The addresses for OBS, the strip's look, and dark by itself for a hidden person    |
+| **Live page** (`/live`)   | What the audience sees; open and close. Only with `--cloud`: the guide is here     |
+| **Help** (`/help`)        | Check the hall, error report, connections, language and settings                  |
+
+The menu can be made small, and on a phone it is at the bottom. With `--cloud` the guide comes by
+itself until the competition is paired. It is its own start: JudoShiai
 mode (`npm start`) works as before and shares none of its data folder.
 
 | Option                 | Meaning                                                                          |
@@ -80,7 +89,7 @@ have been read, which can take some seconds more.
 ## What it sends to CompDesk
 
 Only when it was started with `--cloud` and is paired, by the guide or with a pairing code typed
-under `/details`, and only while the competition in CompDesk is set to follow. Then:
+under **Help**, and only while the competition in CompDesk is set to follow. Then:
 
 - each category with its mat, format, athletes and matches (who, winner, points, score), and the
   next matches of each mat;
@@ -102,7 +111,7 @@ The pairing is kept in `follow-pairing.json` in the data folder, readable by the
 
 ## Hide a person, and darken the stream
 
-**Hide a person** (`/hide`): the person is shown as "Participant", without name, club and country, on
+**Hide a person** (**Participants**): the person is shown as "Participant", without name, club and country, on
 the strip, the live page, the brackets and in the results. The opponent and the score are as usual. The
 list is kept in `hidden.json` in the data folder, readable by the same user only. It is never sent, no
 reason is asked for, and neither the log nor an error report has the name. A person is known by name,
@@ -110,7 +119,7 @@ and by JudoShiai's number within the same competition. Everyone with the same fi
 hidden. With somebody hidden, a name on a timer that is not in JudoShiai's list is not shown either.
 If the list cannot be read, nobody's name is shown (HIDE-1).
 
-**Darken the stream**, for each mat, on the first page and under `/details`: for the rest of the match,
+**Darken the stream**, for each mat, under **Today**: for the rest of the match,
 until further notice, or by itself when a hidden person is on the mat. Only the video goes dark. The
 score is in front of it as usual. The dark picture is a part of the strip's page, so the strip must be
 above the camera in OBS.

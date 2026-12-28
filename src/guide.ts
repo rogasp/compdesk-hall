@@ -107,7 +107,7 @@ export class Guide {
     void this.refresh().catch(() => {});
   }
   /** What the page shows. No password, no sign-in, no name of an athlete. */
-  now(streams: string[]) {
+  now() {
     const s = this.hall.core.state;
     const all = Object.values(s.matches).filter((m) => m.first !== 1 && m.second !== 1);
     const faults = this.hall.core.faults;
@@ -137,7 +137,8 @@ export class Guide {
       shows: this.hall.shows,
       other: this.hall.other,
       page: this.page === null ? null : { ...this.page, agreement: this.page.agreement !== null },
-      steps: this.steps, testing: this.testing, streams,
+      steps: this.steps, testing: this.testing,
+      children: this.hall.core.children, childAge: this.hall.core.childAge,
     };
   }
 

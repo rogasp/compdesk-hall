@@ -58,19 +58,32 @@ try {
   ok("not dark from the start", !(await isDark()));
 
   await page.goto(`${url}/hide`);
-  await page.waitForSelector("#q");
-  await page.fill("#q", "kar");
   await page.waitForSelector("[data-add]");
-  ok("the search finds one", (await page.locator("[data-add]").count()) === 1);
+  ok("everyone is there from the start", (await page.locator("[data-add]").count()) === 3);
+  const rows = async () => (await page.locator(".people tbody tr").allInnerTexts()).map((x) => /Lina|Karin|Eva/.exec(x)?.[0]).join();
+  for (const [word, who] of [["karin", "Karin"], ["exempel kar", "Karin"], ["tredje", "Eva"], ["2000", "Lina"], ["zzz", ""]]) {
+    await page.fill("#q", word);
+    ok(`search: ${word}`, (await rows()) === who);
+  }
+  await page.click("#clear");
+  await page.selectOption("#pick-club", "Testbyns JK");
+  ok("choose a club", (await rows()) === "Lina");
+  await page.click("#clear");
+  ok("sorted by last name", (await rows()) === "Karin,Lina,Eva");
+  await page.click("#by-born");
+  ok("sorted by year", (await rows()) === "Eva,Karin,Lina");
+  await page.click("#by-born");
+  ok("and the other way", (await rows()) === "Lina,Karin,Eva");
+  await page.fill("#q", "kar");
   await page.click("[data-add]");
   await page.waitForSelector("[data-show]");
-  await page.screenshot({ path: `${out}hide-1200.png`, fullPage: true });
+  await page.screenshot({ path: `${out}people-1200.png`, fullPage: true });
   await phone.goto(`${url}/hide`);
   await phone.waitForSelector("[data-show]");
-  await phone.fill("#q", "a");
-  await phone.fill("#q", "ti");
-  await sleep(400);
-  await phone.screenshot({ path: `${out}hide-390.png`, fullPage: true });
+  await phone.check("#only");
+  ok("only the hidden one", (await phone.locator(".people tbody tr").count()) === 1);
+  ok("the hidden one is shown as Deltagare", (await phone.locator('.is-hidden td[data-l="Visas som"]').innerText()).includes("Deltagare"));
+  await phone.screenshot({ path: `${out}people-390.png`, fullPage: true });
   ok("no sideways scroll", await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   timer.hello = board(A, B);
@@ -81,9 +94,9 @@ try {
   await sleep(700);
   await obs.screenshot({ path: `${out}live.png` });
 
-  await page.goto(`${url}/details`);
+  await page.goto(`${url}/today`);
   await page.waitForSelector("#dark-show-1");
-  await page.screenshot({ path: `${out}details-1200.png`, fullPage: true });
+  await page.screenshot({ path: `${out}today-1200.png`, fullPage: true });
   await page.click("#dark-show-1");
   await page.waitForSelector("dialog");
   await page.screenshot({ path: `${out}ask-1200.png` });
@@ -113,7 +126,7 @@ try {
   await obs.reload();
   ok("the page loaded again in OBS: dark at once", await isDark());
 
-  await page.goto(`${url}/details`);
+  await page.goto(`${url}/today`);
   await page.waitForSelector("#dark-show-1");
   await page.click("#dark-show-1");
   await page.click("#ask-yes");

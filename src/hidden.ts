@@ -46,7 +46,11 @@ export class Hidden {
 
   /** One of JudoShiai's athletes: by name, or by number, so that a corrected spelling does not show them. */
   chosen(a: Pick<Athlete, "last" | "first" | "index">, info: Info): boolean {
-    return this.people.some((p) => sameFull(p, a) || (p.index === a.index && p.event === eventOf(info)));
+    return this.which(a, info) >= 0;
+  }
+  /** Which one in the list this is, for the page; -1 = not chosen. */
+  which(a: Pick<Athlete, "last" | "first" | "index">, info: Info): number {
+    return this.people.findIndex((p) => sameFull(p, a) || (p.index === a.index && p.event === eventOf(info)));
   }
   isHidden = (a: Pick<Athlete, "last" | "first" | "index">, info: Info): boolean => this.broken || this.chosen(a, info);
   /** A name on a timer that is in no list we have: it may be cut, and the list may not have come yet. */
@@ -56,12 +60,9 @@ export class Hidden {
     return this.broken || this.people.length > 0;
   }
 
-  /** What is on this computer's own page. */
-  list(athletes: readonly Athlete[], info: Info): { id: number; last: string; first: string; club: string; category: string }[] {
-    return this.people.map((p, id) => {
-      const own = athletes.filter((a) => sameFull(p, a) || (p.index === a.index && p.event === eventOf(info)));
-      return { id, last: p.last, first: p.first, club: own[0]?.club ?? "", category: own.map((a) => a.category).join(", ") };
-    });
+  /** As they are kept: the spelling may have been corrected in JudoShiai since. */
+  get list(): readonly { last: string; first: string }[] {
+    return this.people;
   }
   /** False = the list is full. */
   hide(a: Athlete, info: Info): boolean {

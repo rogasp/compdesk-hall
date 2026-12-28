@@ -164,9 +164,15 @@ test("the status page opens only on this computer, and its buttons only from the
   await until(() => x.h.core.matchOn(1) !== null);
   const now = JSON.parse((await get(port, "/status.json")).body) as { strip: { port: number; addresses: string[] }; faults: { code: string }[] };
   assert.deepEqual([now.strip, now.faults.some((f) => f.code === "STRIP-1")], [{ port: 4382, addresses: ["192.168.1.20"] }, true]);
-  // Without CompDesk there is no guide: the technical page is the first one, with its own files.
-  assert.ok((await get(port, "/")).body.includes("/details.js"));
-  assert.equal((await get(port, "/details.js")).status, 200);
+  // Without CompDesk there is no guide and no live page: how it is today comes first.
+  assert.equal((await get(port, "/")).status, 303);
+  assert.equal((await get(port, "/live")).status, 404);
+  for (const p of ["today", "people", "stream", "help"]) {
+    const { body } = await get(port, `/${p}`);
+    assert.ok(body.includes(`/${p}.js`) && body.includes("/shell.js") && !body.includes("data-cloud"), p);
+    assert.equal((await get(port, `/${p}.js`)).status, 200);
+  }
+  assert.equal((await get(port, "/shell.js")).status, 200);
   const post = async (path: string) => (await get(port, path, { method: "POST", headers: { host: `127.0.0.1:${String(port)}`, origin: own } })).status;
   assert.equal(await post("/check"), 303);
   const checked = await get(port, "/check", { method: "POST", headers: { host: `127.0.0.1:${String(port)}`, origin: own, accept: "application/json" } });

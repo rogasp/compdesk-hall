@@ -146,11 +146,19 @@ async function hall(t: TestContext, data = folder(), hello = match("Trial A8", A
 
 test("hidden on the computer's own page: gone from the stream at once, and dark from the first picture of the match", async (t) => {
   const x = await hall(t);
-  const found = (await (await fetch(`${x.url}/hide.json?q=p%C3%A5hi`)).json()) as { found: { index: number; last: string; first: string }[]; people: unknown[] };
-  assert.equal(found.found.length, 1);
-  assert.equal(await x.post("/hide/add", { ...found.found[0], last: "SOMEONE" }), "changed");
-  assert.equal(await x.post("/hide/add", found.found[0], "http://evil.example"), 403);
-  assert.equal(await x.post("/hide/add", found.found[0]), null);
+  type People = { version: string; rows?: { index: number | null; id: number | null; last: string; first: string; as: string | null }[]; kept?: { last: string; first: string }[] };
+  const people = async (had = "") => (await (await fetch(`${x.url}/people.json?had=${had}`)).json()) as People;
+  const before = await people();
+  assert.equal(before.rows?.length, 3);
+  assert.equal((await people(before.version)).rows, undefined);
+  const secret = before.rows.find((p) => SECRET.test(p.last));
+  assert.ok(secret !== undefined && secret.id === null && secret.as !== null && SECRET.test(secret.as));
+  assert.equal(await x.post("/hide/add", { ...secret, last: "SOMEONE" }), "changed");
+  assert.equal(await x.post("/hide/add", secret, "http://evil.example"), 403);
+  assert.equal(await x.post("/hide/add", secret), null);
+  const after = await people(before.version);
+  assert.deepEqual(after.rows?.map((p) => [p.id, p.as === null]).sort(), [[null, false], [null, false], [0, true]]);
+  assert.deepEqual(after.kept?.map((p) => p.last), [secret.last]);
   const from = x.seen.length;
   x.timer.send(...match("Trial A8", B, A));
   await until(() => x.seen.slice(from).some((v) => JSON.stringify(v).includes("PROVNAMN") && JSON.stringify(v).includes('"hidden":true')));
@@ -172,6 +180,10 @@ test("hidden on the computer's own page: gone from the stream at once, and dark 
   const out = reading(s, "full", 2027, 13, (a) => x.h.hidden.isHidden(a, s.info));
   assert.ok(!SECRET.test(JSON.stringify(out)));
   assert.ok(JSON.stringify(out).includes("PROVNAMN"));
+  assert.ok(!SECRET.test(await (await fetch(`${x.url}/status.json`)).text()));
+  // Gone from JudoShiai's list: still in ours, or nobody could show the person again.
+  x.h.core.state.athletes = Object.fromEntries(Object.entries(x.h.core.state.athletes).filter(([, a]) => !SECRET.test(a.last)));
+  assert.deepEqual((await people()).rows?.filter((p) => p.id !== null).map((p) => [p.index, p.last]), [[null, secret.last]]);
   assert.ok(!SECRET.test(JSON.stringify([x.h.log.recent, x.h.report()])));
   assert.deepEqual(x.h.log.recent.filter((l) => l.code === "dark").map((l) => [(l as { mode?: string }).mode, (l as { by?: string }).by]), [["person", "itself"], ["show", "computer"]]);
 });

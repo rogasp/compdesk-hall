@@ -3,7 +3,7 @@
  * The guide's page. It asks the hall program how things are once a second and draws it. Everything
  * that came from outside goes through esc(). No framework and no build step.
  */
-import { ICON, ask, check, darkRow, esc, fault, knowFaults, lang, pressDark, sendDark, setLang, t } from "/common.js";
+import { ask, check, esc, fault, knowFaults, lang, setLang, t } from "/common.js";
 import { LANGS, FAULTS } from "/guideTexts.js";
 
 const view = document.getElementById("view");
@@ -21,9 +21,8 @@ let error = null;
 let busy = false;
 let drawn = "";
 let after = null;
-let darkSaid = null;
 /** What the person has typed and chosen, until it is sent. */
-const f = { lang: "en", email: "", code: "", club: "", name: "", country: "", terms: false, password: "", show: { mats: true, tree: true, results: true, stream: true }, children: "first", childAge: 13, agree: false, anew: false, event: "", read: false, streams: false, filled: false };
+const f = { lang: "en", email: "", code: "", club: "", name: "", country: "", terms: false, password: "", show: { mats: true, tree: true, results: true, stream: true }, children: "first", childAge: 13, agree: false, anew: false, event: "", read: false, filled: false };
 f.lang = lang();
 
 const button = (id, text, { main = false, off = false } = {}) => `<button type="button" class="b${main ? " p" : ""}" id="${id}"${off || busy ? " disabled" : ""}>${text}</button>`;
@@ -37,7 +36,7 @@ const ready = () => d.account.is === "ready" || d.account.is === "waiting";
 function page(step, body, foot) {
   const at = STEPS.indexOf(step);
   const list = at < 0 ? "" : `<ol class="progress" aria-label="${t("step", { n: at + 1, all: STEPS.length })}">${STEPS.map((s, i) => `<li class="${i < at ? "did" : i === at ? "at" : ""}"${i === at ? ' aria-current="step"' : ""}>${i + 1} <span>${t(`p.${s}`)}</span></li>`).join("")}</ol>`;
-  return `<div class="bar"><span>${t("bar")}</span><a href="/details">${t("details")}</a></div><div class="in">${list}${body}${said()}<div class="foot">${foot}</div></div>`;
+  return `<div class="in">${list}${body}${said()}<div class="foot">${foot}</div></div>`;
 }
 
 /** The first time, and when another competition is open: which one in CompDesk is it? */
@@ -131,14 +130,11 @@ ${done && p !== null ? `<section class="card"><h2>${t("t.page")}</h2>${p.url ===
       : down || ended ? `<div class="note bad"><b>${esc(fault(down ? (p.link === "none" ? "JS-1" : p.link) : ended && d.cloud.state === "ended" ? "CLOUD-2" : "CLOUD-3")[0])}</b><span>${esc(fault(down ? (p.link === "none" ? "JS-1" : p.link) : d.cloud.state === "ended" ? "CLOUD-2" : "CLOUD-3")[1])}</span></div>`
       : offline ? `<div class="note offline"><b>${t("net.h")}</b><span>${t("net.p")}</span></div>`
       : `<p>${t(!d.open ? "day.closed" : d.mats.some((m) => !m.up) ? "day.timers" : "day.p")}</p>`;
-    const mat = (m) => {
-      const own = d.faults.find((x) => x.mat === m.mat);
-      return check(m.up ? "ok" : "wait", t("mat", m), m.up ? t("mat.up") : t("mat.no"), `${own === undefined ? "" : `<p>${esc(fault(own.code).join(" "))}</p>`}${darkRow(m)}`);
-    };
-    return page(null, `<div class="row"><h1 class="grow">${esc(name)}</h1><span class="pill ${pill[0]}">${t(`pill.${pill[1]}`)}</span></div>${note}
-<div>${check(d.other || down ? "bad" : "ok", "JudoShiai", d.other ? t("other.short") : down ? "" : t("done", p))}${darkSaid === null ? "" : `<div class="note bad" role="alert"><b>${darkSaid}</b></div>`}${d.mats.map(mat).join("")}${check(d.open && !d.other && !offline && !ended && !down ? "ok" : "wait", t("page"), d.open ? (at === "" ? "" : t("updated", { at })) : t("pill.closed"), d.url === null || !d.open ? "" : `<a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.url)}</a>`)}</div>
-${f.streams ? `<section class="card"><h2>${t("streams")}</h2><p class="s m">${t("streams.p")}</p>${d.streams.map((u) => `<p><code>${esc(u)}</code></p>`).join("")}</section>` : ""}`,
-    `${button("change", t("change"), { off: d.other })}${button("streams", t("streams"))}<a class="b" href="/look">${t("look.link")}</a><a class="b" href="/hide">${t("hide.link")}</a><span class="grow"></span>${d.open ? button("do-close", t("close")) : `${go("test", t("t.short"))}${button("do-open", t("open"), { main: true, off: d.other })}`}`);
+    const shown = d.page === null ? "" : `<dt>${t("live.shows")}</dt><dd>${["mats", "tree", "results", "stream"].filter((k) => d.page.show[k]).map((k) => t(`show.${k}`)).join(", ")}</dd>`;
+    return page(null, `<div class="row"><h1 class="grow">${t("menu.live")}</h1><span class="pill ${pill[0]}">${t(`pill.${pill[1]}`)}</span></div><p><b>${esc(name)}</b></p>${note}
+<div>${check(d.open && !d.other && !offline && !ended && !down ? "ok" : "wait", t("page"), d.open ? (at === "" ? "" : t("updated", { at })) : t("pill.closed"), d.url === null || !d.open ? "" : `<a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.url)}</a>`)}</div>
+<dl>${shown}<dt>${t("kids.h", { age: d.childAge })}</dt><dd>${t(`kids.${d.children}`)}</dd></dl>`,
+    `${button("change", t("change"), { off: d.other })}<span class="grow"></span>${d.open ? button("do-close", t("close")) : `${go("test", t("t.short"))}${button("do-open", t("open"), { main: true, off: d.other })}`}`);
   },
 };
 function countries() {
@@ -276,18 +272,12 @@ const CLICK = {
     Object.assign(f, { anew: true, agree: false });
     signedIn("show", () => to("show"));
   },
-  streams: () => void (f.streams = !f.streams),
   read: () => void (f.read = !f.read),
 };
 view.addEventListener("click", (e) => {
   const pressed = e.target.closest?.("button");
   const id = pressed?.id;
   if (id === undefined) return;
-  if (pressed.dataset.dark !== undefined) {
-    // Not one of the guide's own: nothing it is busy with may be in the way of it.
-    void pressDark(pressed, sendDark).then((x) => ((darkSaid = x), look()));
-    return;
-  }
   if (busy) return;
   if (id.startsWith("go-")) {
     const step = id.slice(3);

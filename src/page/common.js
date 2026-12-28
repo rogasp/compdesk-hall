@@ -20,6 +20,7 @@ export function setLang(l) {
   } catch {
     // Asked for again the next time.
   }
+  dispatchEvent(new Event("lang"));
 }
 /** The faults' English words are the program's own. */
 export const knowFaults = () => fetch("/faults.json").then((r) => r.json()).then((x) => void (faultsEn = x), () => {});
