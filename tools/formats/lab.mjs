@@ -22,15 +22,17 @@ export async function until(what, f, seconds = 25) {
   throw new Error(`waited too long: ${what}`);
 }
 
-/** One JudoShiai. `lane` 0-9 chooses the container's name and ports. */
+/** One JudoShiai. `lane` 0-9 chooses the container's name and ports. A spec that is a path is a copy of that competition. */
 export async function program(lane, spec, info = {}) {
   const name = `fmt-main${lane}`, web = 4500 + lane, tcp = 4510 + lane;
   await quiet("rm", "-f", name);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fmt-"));
   fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify([spec, info]));
+  const file = typeof spec === "string";
+  if (file) fs.copyFileSync(spec, path.join(dir, "in.shi"));
   fs.copyFileSync(new URL("make.py", import.meta.url), path.join(dir, "make.py"));
   await d("create", "--name", name, "-p", `127.0.0.1:${web}:8088`, "-p", `127.0.0.1:${tcp}:2310`, "--tmpfs", "/c", "--tmpfs", "/tmp", "-e", "DISPLAY=:9", "judoshiai-442", "sh", "-c",
-    "mkdir -p /build/judoshiai /root/.local/share; ln -sfn /js/etc /build/judoshiai/etc; cp /js/etc/example.shi /c/comp.shi; python3 /make/make.py /make/spec.json /c/comp.shi; Xvfb :9 -screen 0 1280x800x24 & sleep 1; openbox & mkdir -p /tmp/out; cd /c; exec /build/judoshiai/obj-linux/judoshiai /c/comp.shi >/tmp/main.log 2>&1");
+    `mkdir -p /build/judoshiai /root/.local/share; ln -sfn /js/etc /build/judoshiai/etc; ${file ? "cp /make/in.shi /c/comp.shi" : "cp /js/etc/example.shi /c/comp.shi; python3 /make/make.py /make/spec.json /c/comp.shi"}; Xvfb :9 -screen 0 1280x800x24 & sleep 1; openbox & mkdir -p /tmp/out; cd /c; exec /build/judoshiai/obj-linux/judoshiai /c/comp.shi >/tmp/main.log 2>&1`);
   await d("cp", dir, `${name}:/make`);
   await d("start", name);
   fs.rmSync(dir, { recursive: true });
