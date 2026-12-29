@@ -37,10 +37,10 @@ export const ICON = {
 export const check = (icon, title, right = "", under = "") => `<div class="check is-${icon}">${ICON[icon]()}<b>${title}</b><span class="s m right">${right}</span>${under === "" ? "" : `<span class="s m under">${under}</span>`}</div>`;
 
 /** One mat's picture in the stream: how it is, and what can be done about it. */
-export function darkRow({ mat, dark }) {
+export function darkRow({ mat, dark }, hint = "") {
   const b = (way, text, main = false) => `<button type="button" class="b${main ? " dark" : ""}" id="dark-${way}-${mat}" data-dark="${way}" data-mat="${mat}" data-match="${esc(dark.match)}" data-person="${dark.person}">${text}</button>`;
   return dark.is === null
-    ? `<div class="stack"><span class="s m">${t("dark.on")}</span><div class="row">${b("match", t("dark.match"), true)}${b("until", t("dark.until"))}</div></div>`
+    ? `<div class="stack"><div class="with-q"><span class="s m">${t("dark.on")}</span>${hint}</div><div class="row">${b("match", t("dark.match"), true)}${b("until", t("dark.until"))}</div></div>`
     : `<div class="stack"><b class="s">${t(`dark.is.${dark.is}`)}</b><div class="row">${b("show", t("dark.show"), true)}</div></div>`;
 }
 /** Null = done. A hidden person on the mat is asked about once more, for just that match. */

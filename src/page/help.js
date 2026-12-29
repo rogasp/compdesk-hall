@@ -5,6 +5,7 @@
  * typed is lost.
  */
 import { check, esc, fault, knowFaults, lang, patch, setLang, t } from "/common.js";
+import { hint, howTo } from "/hint.js";
 import { LANGS } from "/guideTexts.js";
 
 const view = document.getElementById("view");
@@ -35,7 +36,7 @@ function frame() {
   const { settings: x } = s;
   const open = s.faults.some((f) => f.code === "JS-1" || f.code === "JS-4") ? " open" : "";
   view.innerHTML = `<div class="in"><div class="stack"><h1>${t("menu.help")}</h1><p>${t("d.intro")}</p></div>
-<div class="helps"><form id="check" class="card"><h3>${t("d.check")}</h3><p class="s m">${t("d.checkp")}</p><div><button class="b">${t("d.checkb")}</button></div></form>
+<div class="helps"><form id="check" class="card"><div class="with-q"><h3>${t("d.check")}</h3>${hint("check")}</div><p class="s m">${t("d.checkp")}</p><div><button class="b">${t("d.checkb")}</button></div></form>
 <form id="report" class="card"><h3>${t("d.report")}</h3><p class="s m">${t("d.reportp")}</p><div><button class="b">${t("d.reportb")}</button></div></form></div>
 ${answer("help-said")}
 <div class="in-now" id="now"></div>
@@ -69,7 +70,7 @@ async function look() {
 const NAMES = { net: "d.s.net", timers: "d.s.timers", disk: "d.s.disk", internet: "d.s.internet" };
 const ICONS = { ok: "ok", fault: "bad", "not-tested": "wait", "not-used": "wait" };
 /** Each step of the check, as in the guide's own test. */
-const steps = (all) => `<section class="card"><h3>${t("d.result")}</h3><div>${all.map((x) => check(ICONS[x.state], x.id === "mat" ? `${t("mat", x)}: JudoTimer` : x.id === "program" ? "JudoShiai" : x.id === "cloud" ? "CompDesk" : t(NAMES[x.id]), t(`d.s.${x.state}`), x.code === undefined ? "" : esc(fault(x.code).join(" ")))).join("")}</div></section>`;
+const steps = (all) => `<section class="card"><h3>${t("d.result")}</h3><div>${all.map((x) => check(ICONS[x.state], x.id === "mat" ? `${t("mat", x)}: JudoTimer` : x.id === "program" ? "JudoShiai" : x.id === "cloud" ? "CompDesk" : t(NAMES[x.id]), t(`d.s.${x.state}`), x.code === undefined ? "" : `${esc(fault(x.code).join(" "))} ${howTo(x.code, `-${x.mat ?? 0}`)}`)).join("")}</div></section>`;
 const said = (kind, text) => `<div class="note ${kind}"><b>${text}</b></div>`;
 
 view.addEventListener("submit", async (e) => {

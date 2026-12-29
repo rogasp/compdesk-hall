@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Everyone in the competition, how each is shown to others, and whom the organiser hides. The names on this page never leave this computer. */
 import { ask, esc, fault, knowFaults, lang, patch, t } from "/common.js";
+import { hint } from "/hint.js";
 
 const view = document.getElementById("view");
 const COLUMNS = ["first", "last", "club", "country", "born", "category"];
@@ -18,7 +19,7 @@ const flat = (x) => String(x).normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
 const $ = (id) => document.getElementById(id);
 const value = (p, k) => (k === "born" ? (p.born < 1900 ? "" : String(p.born)) : p[k].trim());
 
-view.innerHTML = `<div class="in"><div class="row"><h1 class="grow">${t("menu.people")}</h1><span class="m" id="count" role="status"></span></div><p>${t("hide.p")}</p>
+view.innerHTML = `<div class="in"><div class="row"><div class="with-q grow"><h1>${t("menu.people")}</h1>${hint("people")}</div><span class="m" id="count" role="status"></span></div><p>${t("hide.p")}</p>
 <div id="said" class="in-now" role="status"></div>
 <div class="filters"><label class="field wide"><span>${t("people.find")}</span><input class="t" id="q" type="search" autocomplete="off" maxlength="80"></label>${PICK.map((k) => `<label class="field"><span>${t(`people.${k}`)}</span><select class="t" id="pick-${k}"><option value="">${t("people.all")}</option></select></label>`).join("")}</div>
 <div class="row"><label class="tick grow"><input type="checkbox" id="only"><span>${t("people.only")}</span></label><button type="button" class="b" id="clear" hidden>${t("people.clear")}</button></div>

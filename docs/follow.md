@@ -17,6 +17,12 @@ Open <http://localhost:4380> on the same computer. One menu has everything:
 | **Live page** (`/live`)   | What the audience sees; open and close. Only with `--cloud`: the guide is here     |
 | **Help** (`/help`)        | Check the hall, error report, connections, language and settings                  |
 
+A **"?"** beside a thing says in a few words what it is. **Show how** opens the steps in a panel beside
+the page, which can be used meanwhile. A fault that takes more than one step has **Show how to fix it**.
+All of it is in the program (`src/page/hint.js`, `hintTexts.js`), so it works without internet. **Guide** in
+the menu, and the link at the bottom of each panel, open the guide on competitionapi.com in a new tab;
+nothing about the competition goes with the link.
+
 The menu can be made small, and on a phone it is at the bottom. With `--cloud` the guide comes by
 itself until the competition is paired. It is its own start: JudoShiai
 mode (`npm start`) works as before and shares none of its data folder.
@@ -206,6 +212,7 @@ The disk comes before the internet, since many halls have none.
 
 ## What was tried
 
+`node e2e/hint.mjs` tries every "?" and panel, and takes the pictures for the guide on the web.
 `node e2e/followCloud.mjs` is the trial with CompDesk: see its own lines for what it does.
 
 

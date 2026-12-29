@@ -56,7 +56,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src '
 const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": CSP };
 /** The club's own pictures are in the template itself. */
 const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": `${CSP}; img-src 'self' data:` };
-const PAGE_FILES = { ...files("shell.js", "today.js", "stream.js", "people.js", "help.js", "guide.js", "common.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
+const PAGE_FILES = { ...files("shell.js", "today.js", "stream.js", "people.js", "help.js", "hint.js", "hintTexts.js", "guide.js", "common.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
 /** The whole body, or nothing when it is too long. Put together before it is read: a letter can be cut between two parts. */
 function read(req: http.IncomingMessage, then: (body: string) => void, max = 4000): void {
   const parts: Buffer[] = [];

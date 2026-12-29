@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The guide's words. One row for each text, in the order of LANGS. A test sees that none is missing. */
+import { HINT_ROWS } from "./hintTexts.js";
 import { LOOK_ROWS } from "./lookTexts.js";
 
 export const LANGS = [["en", "English"], ["sv", "Svenska"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"]];
@@ -333,6 +334,7 @@ export const ROWS = {
   "e.bad-timers": ["Write the timers like 1=192.168.1.31, 2=192.168.1.32", "Skriv timrarna som 1=192.168.1.31, 2=192.168.1.32", "Schreibt die Timer wie 1=192.168.1.31, 2=192.168.1.32", "Écrivez les chronos comme 1=192.168.1.31, 2=192.168.1.32", "Escribid los cronómetros así: 1=192.168.1.31, 2=192.168.1.32"],
   "look.link": ["The strip's look", "Remsans utseende", "Aussehen der Einblendung", "Apparence du bandeau", "Aspecto del faldón"],
   ...LOOK_ROWS,
+  ...HINT_ROWS,
 };
 export const T = Object.fromEntries(LANGS.map(([l], i) => [l, Object.fromEntries(Object.entries(ROWS).map(([k, row]) => [k, row[i]]))]));
 
