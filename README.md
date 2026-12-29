@@ -31,6 +31,8 @@ npm run follow
 2. In OBS, add a browser source for each mat: `http://<this computer>:4382/mat/1`, 1920 x 1080.
 3. Run the competition as usual.
 
+The [guide for organisers](https://competitionapi.com/guide/) shows each step with pictures.
+
 Do you want the live page for the audience too? Start with the cloud's address, and a guide shows you the
 rest:
 
