@@ -30,6 +30,14 @@ npm run follow
 2. Lisää OBS:ään selainlähde jokaiselle tatamille: `http://<tietokone>:4382/mat/1`, 1920 x 1080.
 3. Järjestä kilpailu kuten aina.
 
+Haluatko myös live-sivun yleisölle? Käynnistä pilven osoitteella, niin opas näyttää loput:
+
+```bash
+npm run follow -- --cloud https://api.competitionapi.com
+```
+
+Live-sivu vaatii tilin. Hyväksymme jokaisen seuran ennen kuin sen ensimmäinen kilpailu julkaistaan.
+
 Eikö kilpailua ole juuri nyt? Avaa testikilpailu JudoShiaissa ja käynnistä JudoTimer samalla koneella.
 
 ## Mitä se tekee kilpailullesi
@@ -55,7 +63,7 @@ Kaikki yhteydet, portit ja käyttötiheydet: [docs/network.fi.md](docs/network.f
 | --- | --- |
 | Striimin tulospalkki | Valmis kokeiltavaksi |
 | Sivu, joka löytää viat, ja vikaraportti ilman nimiä | Valmis kokeiltavaksi |
-| Yleisön live-sivu CompDeskin pilven kautta | Toimii kokeissamme. Ei vielä avoinna |
+| Yleisön live-sivu CompDeskin pilven kautta | Avoinna kokeiltavaksi. Vaatii tilin, ja hyväksymme jokaisen seuran ennen kuin sen ensimmäinen kilpailu julkaistaan |
 | CompDesk ohjaa kilpailua ja JudoTimer pysyy tatameilla ([docs/paired.md](docs/paired.md)) | Toimii kokeissamme. Ei vielä avoinna |
 | Yksi tiedosto Windowsille, ilman Nodea ([docs/windows.md](docs/windows.md)) | Voidaan koota. Ei allekirjoitettu, joten Windows varoittaa |
 

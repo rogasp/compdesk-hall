@@ -31,6 +31,15 @@ npm run follow
 2. In OBS, add a browser source for each mat: `http://<this computer>:4382/mat/1`, 1920 x 1080.
 3. Run the competition as usual.
 
+Do you want the live page for the audience too? Start with the cloud's address, and a guide shows you the
+rest:
+
+```bash
+npm run follow -- --cloud https://api.competitionapi.com
+```
+
+The live page needs an account. We approve each club before its first competition is published.
+
 No competition at hand? Open a test competition in JudoShiai and start JudoTimer on the same computer.
 
 ## What it does to your competition
@@ -56,7 +65,7 @@ Every connection, with its port and how often it is used, is in [docs/network.md
 | --- | --- |
 | The strip for the stream | Ready to try |
 | The page that finds faults, and the error report without names | Ready to try |
-| A live page for the audience, through CompDesk's cloud | Works in our tests. Not open yet |
+| A live page for the audience, through CompDesk's cloud | Open to try. Needs an account, and we approve each club before its first competition is published |
 | CompDesk runs the competition and JudoTimer stays at the mats ([docs/paired.md](docs/paired.md)) | Works in our tests. Not open yet |
 | One file for Windows, without Node ([docs/windows.md](docs/windows.md)) | Can be built. Not signed, so Windows warns |
 

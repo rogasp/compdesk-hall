@@ -30,6 +30,14 @@ npm run follow
 2. Lägg till en webbläsarkälla för varje matta i OBS: `http://<datorn>:4382/mat/1`, 1920 x 1080.
 3. Kör tävlingen som vanligt.
 
+Vill ni också ha livesidan för publiken? Starta med molnets adress, så visar en guide resten:
+
+```bash
+npm run follow -- --cloud https://api.competitionapi.com
+```
+
+Livesidan kräver ett konto. Vi godkänner varje klubb innan den första tävlingen publiceras.
+
 Ingen tävling just nu? Öppna en testtävling i JudoShiai och starta JudoTimer på samma dator.
 
 ## Vad det gör med er tävling
@@ -54,7 +62,7 @@ Alla förbindelser, med port och hur ofta de används, finns i [docs/network.sv.
 | --- | --- |
 | Remsan till strömmen | Klar att prova |
 | Sidan som hittar fel, och felrapporten utan namn | Klar att prova |
-| En livesida för publiken, genom CompDesks moln | Fungerar i våra prov. Inte öppen än |
+| En livesida för publiken, genom CompDesks moln | Öppen för prov. Kräver ett konto, och vi godkänner varje klubb innan den första tävlingen publiceras |
 | CompDesk styr tävlingen och JudoTimer är kvar vid mattorna ([docs/paired.md](docs/paired.md)) | Fungerar i våra prov. Inte öppet än |
 | En enda fil för Windows, utan Node ([docs/windows.md](docs/windows.md)) | Går att bygga. Inte signerad, så Windows varnar |
 
