@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Everyone in the competition, how each is shown to others, and whom the organiser hides. The names on this page never leave this computer. */
+/** Everyone in the competition, how each is shown to others, and whom the organiser hides. The list itself is only on this computer; a hidden name is not sent to the cloud. */
 import { ask, esc, fault, knowFaults, lang, patch, t } from "/common.js";
 import { hint } from "/hint.js";
 
