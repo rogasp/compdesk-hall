@@ -30,6 +30,8 @@ npm run follow
 2. Lisää OBS:ään selainlähde jokaiselle tatamille: `http://<tietokone>:4382/mat/1`, 1920 x 1080.
 3. Järjestä kilpailu kuten aina.
 
+[Järjestäjän opas](https://competitionapi.com/fi/guide/) näyttää jokaisen vaiheen kuvien kanssa.
+
 Haluatko myös live-sivun yleisölle? Käynnistä pilven osoitteella, niin opas näyttää loput:
 
 ```bash

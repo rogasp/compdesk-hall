@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** What goes into the stream program: one address for each mat, how the strip looks, and the picture: to darken a mat, and when it goes dark by itself. */
 import { darkRow, esc, patch, pressDark, sendDark, t } from "/common.js";
+import { hint } from "/hint.js";
 
 const view = document.getElementById("view");
 let s = null;
@@ -13,13 +14,13 @@ let darkSaid = null;
 view.innerHTML = `<div class="in"><div class="row"><h1 class="grow">${t("menu.stream")}</h1><a class="b" href="/look">${t("look.link")}</a></div><div class="in-now" id="now"></div>
 <div class="stack"><label class="tick"><input type="checkbox" id="auto" disabled><span><b>${t("hide.auto")}</b><span class="s m">${t("hide.autop")}</span></span></label><div id="deaf" role="status"></div></div></div>`;
 
-function mat(m) {
+function mat(m, i) {
   const url = `http://${s.strip.addresses[0] ?? "127.0.0.1"}:${s.strip.port}/mat/${m.mat}`;
   return `<section class="card"><h3>${t("mat", m)}</h3><p class="s m">${t(`d.view.${m.view.phase}`)}. ${m.watching === 0 ? t("d.unseen") : t("d.seen", { n: m.watching })}</p>
-<div class="address"><code>${esc(url)}</code>${navigator.clipboard === undefined ? "" : `<button type="button" class="b" id="copy-${m.mat}" data-copy="${esc(url)}">${t(copied === url ? "d.copied" : "d.copy")}</button>`}</div>${darkRow(m)}</section>`;
+<div class="address"><code>${esc(url)}</code>${navigator.clipboard === undefined ? "" : `<button type="button" class="b" id="copy-${m.mat}" data-copy="${esc(url)}">${t(copied === url ? "d.copied" : "d.copy")}</button>`}</div>${darkRow(m, i === 0 ? hint("dark") : "")}</section>`;
 }
 const now = () => (s === null ? `<p>${t(lost > 3 ? "gone" : "wait")}</p>` : lost > 3 ? `<div class="note bad" role="alert"><b>${t("gone")}</b></div>`
-  : `<p>${t("d.obs")}${s.strip.addresses.length > 1 ? ` ${t("d.more", { list: s.strip.addresses.join(", ") })}` : ""}</p>${darkSaid === null ? "" : `<div class="note bad" role="alert"><b>${darkSaid}</b></div>`}${s.mats.length === 0 ? `<p class="m">${t("d.nomats")}</p>` : `<div class="mats">${s.mats.map(mat).join("")}</div>`}`);
+  : `<div class="with-q"><p>${t("d.obs")}${s.strip.addresses.length > 1 ? ` ${t("d.more", { list: s.strip.addresses.join(", ") })}` : ""}</p>${hint("obs")}</div>${darkSaid === null ? "" : `<div class="note bad" role="alert"><b>${darkSaid}</b></div>`}${s.mats.length === 0 ? `<p class="m">${t("d.nomats")}</p>` : `<div class="mats">${s.mats.map(mat).join("")}</div>`}`);
 function draw() {
   const next = now();
   if (next !== drawn) patch(document.getElementById("now"), (drawn = next));

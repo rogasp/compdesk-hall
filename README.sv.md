@@ -30,6 +30,8 @@ npm run follow
 2. Lägg till en webbläsarkälla för varje matta i OBS: `http://<datorn>:4382/mat/1`, 1920 x 1080.
 3. Kör tävlingen som vanligt.
 
+[Guiden för arrangörer](https://competitionapi.com/sv/guide/) visar varje steg med bilder.
+
 Vill ni också ha livesidan för publiken? Starta med molnets adress, så visar en guide resten:
 
 ```bash
