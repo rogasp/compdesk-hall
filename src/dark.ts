@@ -22,6 +22,8 @@ type Mat = {
   person: boolean;
   /** The category it is dark for: the organiser has chosen to darken it. */
   klass: string | null;
+  /** It was read from JudoShiai's lists, not from the timer's short text. */
+  certain: boolean;
   /** The match for which somebody has said yes to show it all the same. */
   shown: string | null;
 };
@@ -53,12 +55,12 @@ export class Dark {
       this.unsure = true;
     }
     for (const [m, x] of Object.entries(had))
-      if (/^[1-9]\d?$/.test(m)) this.mats.set(Number(m), { now: String(x.now ?? ""), way: x.way === "match" || x.way === "until" ? x.way : null, match: String(x.match ?? ""), person: x.person === true, klass: typeof x.klass === "string" ? x.klass : null, shown: typeof x.shown === "string" ? x.shown : null });
+      if (/^[1-9]\d?$/.test(m)) this.mats.set(Number(m), { now: String(x.now ?? ""), way: x.way === "match" || x.way === "until" ? x.way : null, match: String(x.match ?? ""), person: x.person === true, klass: typeof x.klass === "string" ? x.klass : null, certain: x.certain !== false, shown: typeof x.shown === "string" ? x.shown : null });
   }
 
   private at(mat: number): Mat {
     let x = this.mats.get(mat);
-    if (x === undefined) this.mats.set(mat, (x = { now: "", way: this.unsure ? "until" : null, match: "", person: false, klass: null, shown: null }));
+    if (x === undefined) this.mats.set(mat, (x = { now: "", way: this.unsure ? "until" : null, match: "", person: false, klass: null, certain: true, shown: null }));
     return x;
   }
   /** Not only when it is dark now: also when it was chosen to show the picture. */
@@ -72,10 +74,17 @@ export class Dark {
   }
   is = (mat: number): boolean => this.of(mat).is !== null;
 
-  /** What the timer has loaded. Called only with a match that has two names: anything else changes nothing. */
-  loaded(mat: number, match: string, person: boolean, klass: string | null = null): void {
+  /**
+   * What the timer has loaded. Called only with a match that has two names: anything else changes nothing.
+   * A category that is known to be dark stays so for that match, whatever is lost or opened meanwhile;
+   * `chose`: only the organiser's new choice takes it away.
+   */
+  loaded(mat: number, match: string, person: boolean, read: string | null = null, certain = true, chose = false): void {
     const had = this.mats.get(mat);
-    if (had?.now === match && had.person === person && had.klass === klass) return;
+    const stays = had?.now === match && had.klass !== null && !chose && (had.certain ? read === null || !certain : read === null && !certain);
+    const klass = stays ? had.klass : read;
+    const sure = stays ? had.certain : certain;
+    if (had?.now === match && had.person === person && had.klass === klass && had.certain === sure) return;
     const x = this.at(mat);
     const before = this.of(mat).is;
     if (x.now !== match) {
@@ -91,6 +100,7 @@ export class Dark {
     if ((person && !x.person) || (klass !== null && x.klass === null)) x.shown = null;
     x.person = person;
     x.klass = klass;
+    x.certain = sure;
     this.save();
     const is = this.of(mat).is;
     if (is !== before) this.onLog(mat, is ?? "show", "itself");

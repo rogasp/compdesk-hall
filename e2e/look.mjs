@@ -132,9 +132,9 @@ ok("and it is fetched again", true);
 faults.length = 0;
 
 // The page where they are made.
-const main = spawn(process.execPath, ["src/followMain.ts", "--data", path.join(tmp, "page")], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
+const main = spawn(process.execPath, ["src/followMain.ts", "--data", path.join(tmp, "page"), "--status-port", "4396", "--strip-port", "4397"], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
 try {
-  const at = "http://127.0.0.1:4380";
+  const at = "http://127.0.0.1:4396";
   for (let i = 0; i < 50 && !(await fetch(`${at}/look`).then((r) => r.ok, () => false)); i++) await sleep(200);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE", acceptDownloads: true });
   const p = await context.newPage();

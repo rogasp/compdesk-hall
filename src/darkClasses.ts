@@ -17,12 +17,14 @@ type Named = Pick<Klass, "name" | "index">;
 export type Group = { group: string; on: boolean; classes: { name: string; on: boolean }[] };
 
 const flat = (x: string) => x.trim().normalize("NFC").toLowerCase();
-/** JudoShiai's names are free text: "U11F-32" and "F U11 -32" are U11, "Herrar -73" is Herrar. */
-export function groupOf(name: string): string {
-  const age = /(?<![\p{L}\d])U\s?-?(\d{1,2})(?!\d)/iu.exec(name)?.[1];
-  if (age !== undefined) return `U${String(Number(age))}`;
-  return name.replace(/(\s*[-+]\s*|\s+)\d+([.,]\d+)?\s*(kg)?\s*$/i, "").trim() || name.trim();
+/** JudoShiai's names are free text: "U11F-32", "FU11 -32" and "Girls U11 -32" are U11, "U11/U13 -30" is both, "Herrar -73" is Herrar. */
+export function groupsOf(name: string): string[] {
+  const ages = [...name.matchAll(/(?<![\p{L}\d])\p{L}?U\s?-?(\d{1,2})(?!\d)/giu)].map((m) => `U${String(Number(m[1]))}`);
+  if (ages.length > 0) return [...new Set(ages)];
+  return [name.replace(/(\s*[-+]\s*|\s+)\d+([.,]\d+)?\s*(kg)?\s*$/i, "").trim() || name.trim()];
 }
+/** The timer's shortest room for a category's name. A text that fills it may go on. */
+const ROOM = 7;
 /** The youngest first, then the others by name. */
 const order = (a: string, b: string) => {
   const [x, y] = [a, b].map((g) => Number(/^U(\d+)$/.exec(g)?.[1] ?? 1000)) as [number, number];
@@ -52,19 +54,27 @@ export class DarkClasses {
   get count(): number {
     return this.groups.length + this.classes.length;
   }
-  private inGroup = (name: string) => this.groups.some((g) => flat(g) === flat(groupOf(name)));
+  private inGroup = (name: string) => groupsOf(name).some((x) => this.groups.some((g) => flat(g) === flat(x)));
   private same = (c: One, name: string, index: number | null, info: Info) => flat(c.name) === flat(name) || (index !== null && c.index === index && c.event === eventOf(info));
 
+  /** The start of a name, as the timer has it: can it be one that is dark? */
+  private mayBeDark(text: string): boolean {
+    if (text.trim() === "") return this.count > 0;
+    if (Buffer.byteLength(text) < ROOM) return false;
+    if (this.classes.some((c) => flat(c.name).startsWith(flat(text))) || this.groups.some((g) => flat(g).startsWith(flat(text)))) return true;
+    // The age may stand in what we do not see, or half of it.
+    const half = /U\s?-?(\d?)$/i.exec(text)?.[1];
+    if (half !== undefined) return this.groups.some((g) => new RegExp(`^U${half}`, "i").test(g));
+    return !/^U\d+$/.test(groupsOf(text)[0] ?? "") && this.groups.some((g) => /^U\d+$/.test(g));
+  }
   /**
    * The category for which the picture is dark, or null. `names`: every category the match can be in.
-   * `cut`: they are not from a list but the start of a name, as the timer has it.
+   * `cut`: they are not from a list but the text of the timer, which may be the start of a name.
    */
   darkens(names: readonly string[], cut: boolean, all: readonly Named[], info: Info): string | null {
     if (this.broken) return names[0] ?? "";
-    const fits = (chosen: string, text: string) => flat(chosen).startsWith(flat(text));
     return names.find((name) => {
-      if (this.inGroup(name)) return true;
-      if (cut && (this.groups.some((g) => fits(g, name)) || this.classes.some((c) => fits(c.name, name)))) return true;
+      if (this.inGroup(name) || (cut && this.mayBeDark(name))) return true;
       const index = all.find((c) => c.name === name)?.index ?? null;
       return this.classes.some((c) => this.same(c, name, index, info));
     }) ?? null;
@@ -81,35 +91,48 @@ export class DarkClasses {
       return made;
     };
     for (const g of this.groups) at(g);
+    // One that is for two ages stands in both.
     for (const c of all) {
-      const g = at(groupOf(c.name));
-      g.classes.push({ name: c.name, on: g.on || this.classes.some((x) => this.same(x, c.name, c.index, info)) });
+      const on = this.inGroup(c.name) || this.classes.some((x) => this.same(x, c.name, c.index, info));
+      for (const g of groupsOf(c.name)) at(g).classes.push({ name: c.name, on });
     }
-    for (const x of this.classes) if (!all.some((c) => this.same(x, c.name, c.index, info))) at(groupOf(x.name)).classes.push({ name: x.name, on: true });
+    for (const x of this.classes) if (!all.some((c) => this.same(x, c.name, c.index, info))) for (const g of groupsOf(x.name)) at(g).classes.push({ name: x.name, on: true });
     for (const g of groups.values()) g.classes.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
     return [...groups.values()].sort((a, b) => order(a.group, b.group));
   }
 
   /** False = there is no such group now. */
   setGroup(group: string, on: boolean, all: readonly Named[], info: Info): boolean {
-    if (!this.list(all, info).some((g) => g.group === group)) return false;
+    const g = this.list(all, info).find((x) => x.group === group);
+    if (g === undefined) return false;
     this.keep(
-      [...this.groups.filter((g) => flat(g) !== flat(group)), ...(on ? [group] : [])],
+      [...this.groups.filter((x) => flat(x) !== flat(group)), ...(on ? [group] : [])],
       // The group says it all: single choices in it are not left behind.
-      this.classes.filter((c) => flat(groupOf(c.name)) !== flat(group) && !all.some((a) => this.same(c, a.name, a.index, info) && flat(groupOf(a.name)) === flat(group))),
+      this.without(g.classes.map((c) => c.name), all, info),
     );
     return true;
   }
   /** One category. With every one in a group chosen it is the group; without one of them it is the others. */
   setClass(name: string, on: boolean, all: readonly Named[], info: Info): boolean {
-    const g = this.list(all, info).find((x) => x.classes.some((c) => c.name === name));
-    if (g === undefined) return false;
-    const chosen = g.classes.filter((c) => (c.name === name ? on : c.on));
-    if (chosen.length === g.classes.length) return this.setGroup(g.group, true, all, info);
-    const others = this.classes.filter((c) => !g.classes.some((x) => this.same(c, x.name, all.find((a) => a.name === x.name)?.index ?? null, info)));
-    if (others.length + chosen.length > MAX) return false;
-    this.keep(this.groups.filter((x) => flat(x) !== flat(g.group)), [...others, ...chosen.map((c) => ({ name: c.name, index: all.find((a) => a.name === c.name)?.index ?? null, event: eventOf(info) }))]);
+    const mine = this.list(all, info).filter((x) => x.classes.some((c) => c.name === name));
+    if (mine.length === 0) return false;
+    const one = (n: string): One => ({ name: n, index: all.find((a) => a.name === n)?.index ?? null, event: eventOf(info) });
+    let groups = this.groups;
+    let classes = this.without([name], all, info);
+    if (on) classes.push(one(name));
+    for (const g of mine) {
+      const others = g.classes.filter((c) => c.name !== name);
+      if (on ? others.every((c) => c.on) : g.on) groups = groups.filter((x) => flat(x) !== flat(g.group));
+      if (on && others.every((c) => c.on)) groups = [...groups, g.group];
+      if (!on && g.on) classes.push(...others.filter((c) => !classes.some((x) => x.name === c.name)).map((c) => one(c.name)));
+    }
+    classes = classes.filter((c) => !groupsOf(c.name).some((x) => groups.some((g) => flat(g) === flat(x))));
+    if (classes.length > MAX) return false;
+    this.keep(groups, classes);
     return true;
+  }
+  private without(names: readonly string[], all: readonly Named[], info: Info): One[] {
+    return this.classes.filter((c) => !names.some((n) => this.same(c, n, all.find((a) => a.name === n)?.index ?? null, info)));
   }
   /** After a choice that could not be read: from the beginning, once a person has said so. */
   startAnew(): void {

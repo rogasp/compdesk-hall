@@ -202,25 +202,28 @@ export class Listening {
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
       if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
       // Before anything is shown: the first picture of a hidden person's match is already dark.
-      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes" || next.k === "classes" || next.k === "queue") this.darkNow();
+      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes" || next.k === "classes" || next.k === "queue" || next.k === "info") this.darkNow();
       this.waiting.shift();
     }
     this.onChange();
   }
-  private darkNow(): void {
+  private darkNow(chose = false): void {
     for (const mat of Object.keys(this.core.state.boards).map(Number)) {
       const on = this.core.loaded(mat);
       if (on === null) continue;
       const { names, cut } = this.core.mayBeIn(mat);
       const s = this.core.state;
-      this.dark.loaded(mat, matchDigest(on.match), on.hidden, this.darkClasses.darkens(names, cut, Object.values(s.classes), s.info));
+      const had = this.dark.of(mat);
+      // JudoShiai may be off when the choice is changed: what the match was known as still counts.
+      const all = chose && had.klass !== null && had.match === matchDigest(on.match) ? [...names, had.klass] : names;
+      this.dark.loaded(mat, matchDigest(on.match), on.hidden, this.darkClasses.darkens(all, cut, Object.values(s.classes), s.info), !cut, chose);
     }
   }
   /** The organiser chose which categories are dark. It holds at once, also for the match that is on. */
   private choseDark(): void {
     this.log.write("dark-classes", 0, { count: this.darkClasses.count });
     this.here("HIDE-2", this.darkClasses.broken);
-    this.darkNow();
+    this.darkNow(true);
     this.onChange();
   }
   /** The organiser hid or showed somebody. It holds here at once, and in CompDesk as soon as it is reached. */

@@ -82,6 +82,20 @@ try {
   ok("shown only after a yes", (await post("/dark", { mat: 1, way: "show" })) === "person" && (await isDark()));
   ok("yes shows it", (await post("/dark", { mat: 1, way: "show", sure: m.dark.match })) === null);
   await until("light", async () => !(await isDark()));
+  // The category of the match, as JudoShiai has it, chosen on the page.
+  for (const h of (await fetch(`${lab.STATUS}/people.json`).then((r) => r.json())).rows.filter((r) => r.id !== null).sort((x, y) => y.id - x.id)) await post("/hide/show", h);
+  await until("nobody is hidden", async () => (await mat()).dark.is === null);
+  const groups = (await status()).darkClasses.groups;
+  say(JSON.stringify(groups));
+  ok("the categories come from JudoShiai", groups.length > 0);
+  for (const g of groups) await post("/dark/classes", { group: g.group, on: true });
+  await until("dark for its category, also after the yes", isDark);
+  ok("and it says why", (await mat()).dark.is === "class");
+  await d("restart", "-t", "1", N.hall);
+  await until("our program again", () => status(), 20);
+  ok("our program starts again: dark for its category", await isDark());
+  for (const g of groups) await post("/dark/classes", { group: g.group, on: false });
+  await until("light when it is taken away", async () => !(await isDark()));
   const log = fs.readdirSync(path.join(out, "data/log")).map((f) => fs.readFileSync(path.join(out, "data/log", f), "utf8")).join("");
   ok("no name in the log", !Object.values(people).some((p) => p.last !== "" && log.includes(p.last)));
   say(log.split("\n").filter((l) => /"dark"|"hide"/.test(l)).map((l) => l.replace(/.*"code"/, "")).join(" | "));

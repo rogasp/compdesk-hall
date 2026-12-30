@@ -136,9 +136,11 @@ above the camera in OBS.
   when it starts again. If the file cannot be read, every mat is dark until you show it.
 - **Whole categories** (**Stream**): choose an age group, or single categories in it. The picture is dark
   from when a match in it is loaded until a match in another category is. JudoShiai's names are free
-  text: what has U and a number in it is that age group, the others are put together by what stands
+  text: what has U and a number in it is that age group (two ages are in both), the others are put together by what stands
   before the weight. The choice is kept in `dark-classes.json`, and stays until you change it. When it
-  is not certain which category a match is in, one that could be dark counts as dark. If the file
+  is not certain which category a match is in, one that could be dark counts as dark: the timer has
+  room for only the start of the name. What is known to be dark stays so for that match when JudoShiai
+  is lost or another competition is opened. If the file
   cannot be read, every match is dark (HIDE-2). "Show the picture again" is for that match only.
 - To show the picture while a hidden person is on the mat takes an extra yes, for that match only.
 
