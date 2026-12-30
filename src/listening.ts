@@ -46,6 +46,8 @@ export type Options = {
   find?: boolean;
 };
 const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+/** A timer may have a port of its own, when one computer has the clocks of several mats. */
+const PORT = /:[1-9]\d{3,4}$/;
 
 const PAIRING = "follow-pairing.json";
 const CHOSEN = "follow-choices.json";
@@ -407,7 +409,7 @@ export class Listening {
     const byMat: Record<string, string> = {};
     for (const one of timers.split(",").map((x) => x.trim()).filter((x) => x !== "")) {
       const [mat = "", address = ""] = one.split("=").map((x) => x.trim());
-      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address)) return "bad-timers";
+      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address.replace(PORT, ""))) return "bad-timers";
       byMat[mat] = address;
     }
     Object.assign(this.settings, { judoshiai, timers: byMat, ...(password === null ? {} : { password }) });

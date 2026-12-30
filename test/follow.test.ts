@@ -75,6 +75,7 @@ test("finds the programs by what they say, and leaves the second displays alone"
   const say = (x: string) => `NOTIFY * HTTP/1.1\r\nSERVER:Linux/1 UPnP/1.0 ${x}\r\n`;
   assert.deepEqual(parseHello(say("JudoShiai/4.4.2"), "10.0.0.2"), { program: "JudoShiai", mat: 0, address: "10.0.0.2", version: "4.4.2" });
   assert.deepEqual(parseHello(say("JudoTimer tatami=3 master/4.4.2"), "10.0.0.3"), { program: "JudoTimer", mat: 3, address: "10.0.0.3", version: "4.4.2" });
+  assert.deepEqual(parseHello(say("JudoTimer tatami=4 port=2313/4.4.2"), "10.0.0.3"), { program: "JudoTimer", mat: 4, address: "10.0.0.3:2313", version: "4.4.2" });
   assert.equal(parseHello(say("JudoTimer tatami=3 slave/4.4.2"), "10.0.0.4"), null);
   assert.equal(parseHello(say("SomethingElse/1.0"), "10.0.0.5"), null);
 });

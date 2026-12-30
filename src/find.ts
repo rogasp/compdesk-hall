@@ -16,12 +16,13 @@ const question = Buffer.from(
   ["M-SEARCH * HTTP/1.1", "HOST: 239.255.255.250:1900", 'MAN: "ssdp:discover"', "ST:urn:judoshiai:service:all:all", "MX:3", "", ""].join("\r\n"),
 );
 
-export type Found = { program: "JudoShiai" | "JudoTimer"; mat: number; address: string; version: string };
+export type Found = { program: "JudoShiai" | "JudoTimer"; mat: number; /** With ":port" when it is not the usual one. */ address: string; version: string };
 
 export function parseHello(text: string, address: string): Found | null {
-  const m = /UPnP\/1\.0 (?:(JudoShiai)|JudoTimer tatami=(\d{1,2}) master)\/([\d.]{1,12})/.exec(text);
+  // A program with the clocks of several mats has a port of its own for each after the first (JudoShiaiGO).
+  const m = /UPnP\/1\.0 (?:(JudoShiai)|JudoTimer tatami=(\d{1,2}) (?:master|port=(\d{4,5})))\/([\d.]{1,12})/.exec(text);
   if (m === null) return null;
-  return { program: m[1] === undefined ? "JudoTimer" : "JudoShiai", mat: Number(m[2] ?? 0), address, version: m[3] ?? "" };
+  return { program: m[1] === undefined ? "JudoTimer" : "JudoShiai", mat: Number(m[2] ?? 0), address: m[3] === undefined ? address : `${address}:${m[3]}`, version: m[4] ?? "" };
 }
 
 export type Heard = { found: Found; at: number };

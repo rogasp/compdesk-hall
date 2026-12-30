@@ -38,7 +38,8 @@ export class TimerLink {
   }
 
   private connect(): void {
-    const socket = net.connect({ host: this.address, port: this.port });
+    const [host = "", port] = this.address.split(":");
+    const socket = net.connect({ host, port: port === undefined ? this.port : Number(port) });
     this.socket = socket;
     let connected = 0;
     let format: Format | null = null;

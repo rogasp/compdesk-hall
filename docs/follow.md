@@ -181,6 +181,10 @@ What the timer does not tell, and what is done instead:
 | JudoShiai (TCP 8088)      | Four fixed questions that only read, and the next matches of each mat. One at a time |
 | Each JudoTimer (TCP 2312) | One connection, as a second display. Nothing is ever sent                         |
 
+A program that runs the clocks of several mats on one computer has a port of its
+own for each mat after the first, and says so when it says hello. Such a timer
+is written with its port under Settings: `2=192.168.1.31:2313`.
+
 It does not take JudoShiai's own port, does not say that it is a JudoShiai, and
 never opens the competition file: **a result can be lost when another program holds
 that file** (tried on 2026-12-26).
