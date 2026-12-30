@@ -13,7 +13,7 @@ Open <http://localhost:4380> on the same computer. One menu has everything:
 | ------------------------- | ------------------------------------------------------------------------------- |
 | **Today** (`/today`)      | Does everything work now? Darken a mat                                            |
 | **Participants** (`/people`) | Everyone in JudoShiai, with search, choices and sorting. How each is shown, and whom to hide |
-| **Stream** (`/stream`)    | The addresses for OBS, the strip's look, and dark by itself for a hidden person    |
+| **Stream** (`/stream`)    | The addresses for OBS, the strip's look, and dark by itself for a hidden person or whole categories |
 | **Live page** (`/live`)   | What the audience sees; open and close. Only with `--cloud`: the guide is here     |
 | **Help** (`/help`)        | Check the hall, error report, connections, language and settings                  |
 
@@ -134,6 +134,12 @@ above the camera in OBS.
   again at once with the same colours, it stays dark until you show it.
 - It is kept in `dark.json`, so it stays dark when the signal is lost, when this program stops, and
   when it starts again. If the file cannot be read, every mat is dark until you show it.
+- **Whole categories** (**Stream**): choose an age group, or single categories in it. The picture is dark
+  from when a match in it is loaded until a match in another category is. JudoShiai's names are free
+  text: what has U and a number in it is that age group, the others are put together by what stands
+  before the weight. The choice is kept in `dark-classes.json`, and stays until you change it. When it
+  is not certain which category a match is in, one that could be dark counts as dark. If the file
+  cannot be read, every match is dark (HIDE-2). "Show the picture again" is for that match only.
 - To show the picture while a hidden person is on the mat takes an extra yes, for that match only.
 
 This is a help, not full protection, and the organiser is responsible. The screens in the hall,

@@ -330,6 +330,20 @@ export class Follow {
     return { match: [m.category, ...who.flatMap((p) => [p.last, p.first])], hidden: who.some((p) => this.hidden(p, this.known(p))) };
   }
 
+  /** Every category the match on the mat can be in. `cut`: no list has it, only the timer's own short text. */
+  mayBeIn(mat: number): { names: string[]; cut: boolean } {
+    const m = this.state.boards[mat]?.match;
+    if (m == null) return { names: [], cut: true };
+    const text = m.category.replace(/\uFFFD+$/, "");
+    const fitting = (names: readonly string[]) => [...new Set(names)].filter((n) => n.startsWith(text));
+    const queued = (this.state.queue[mat] ?? []).filter((q) => sameName(m.first, q.first) && sameName(m.second, q.second));
+    for (const names of [queued.map((q) => q.category), [m.first, m.second].flatMap((p) => this.known(p)).map((a) => a.category), Object.values(this.state.classes).map((c) => c.name)]) {
+      const fit = fitting(names);
+      if (fit.length > 0) return { names: fit, cut: false };
+    }
+    return { names: [text], cut: true };
+  }
+
   private side(p: Named, t: number): Side {
     const known = this.known(p);
     if (this.hidden(p, known) || (this.hides.careful && known.length === 0)) return { name: null, club: "", country: "", hidden: true };

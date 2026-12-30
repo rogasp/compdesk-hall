@@ -9,6 +9,7 @@ import path from "node:path";
 import { hostname } from "node:os";
 import { Bound } from "./bound.ts";
 import { Dark, matchDigest } from "./dark.ts";
+import { DarkClasses } from "./darkClasses.ts";
 import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
 import { choose, Finder, type Found } from "./find.ts";
@@ -60,6 +61,7 @@ export class Listening {
   readonly links = new Map<number, TimerLink>();
   readonly dark: Dark;
   readonly hidden: Hidden;
+  readonly darkClasses: DarkClasses;
   /** The last that belonged together, so that a person can be hidden also while JudoShiai is off. */
   private last: (Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">) | null = null;
   private readonly courses: Courses;
@@ -91,6 +93,8 @@ export class Listening {
     this.settings = this.load();
     this.dark = new Dark(options.data);
     this.hidden = new Hidden(options.data);
+    this.darkClasses = new DarkClasses(options.data);
+    this.darkClasses.onChange = () => this.choseDark();
     this.core.hides = this.hidden;
     this.dark.auto = () => this.hidden.auto;
     this.dark.onLog = (mat, mode, by) => this.log.write("dark", mat, { mode, by });
@@ -147,6 +151,7 @@ export class Listening {
     const mats = new MatsNow();
     this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => (this.other ? [] : mats.read(this.core, Date.now())));
     this.here("HIDE-1", this.hidden.broken);
+    this.here("HIDE-2", this.darkClasses.broken);
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -195,7 +200,7 @@ export class Listening {
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
       if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
       // Before anything is shown: the first picture of a hidden person's match is already dark.
-      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes") this.darkNow();
+      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes" || next.k === "classes" || next.k === "queue") this.darkNow();
       this.waiting.shift();
     }
     this.onChange();
@@ -203,8 +208,18 @@ export class Listening {
   private darkNow(): void {
     for (const mat of Object.keys(this.core.state.boards).map(Number)) {
       const on = this.core.loaded(mat);
-      if (on !== null) this.dark.loaded(mat, matchDigest(on.match), on.hidden);
+      if (on === null) continue;
+      const { names, cut } = this.core.mayBeIn(mat);
+      const s = this.core.state;
+      this.dark.loaded(mat, matchDigest(on.match), on.hidden, this.darkClasses.darkens(names, cut, Object.values(s.classes), s.info));
     }
+  }
+  /** The organiser chose which categories are dark. It holds at once, also for the match that is on. */
+  private choseDark(): void {
+    this.log.write("dark-classes", 0, { count: this.darkClasses.count });
+    this.here("HIDE-2", this.darkClasses.broken);
+    this.darkNow();
+    this.onChange();
   }
   /** The organiser hid or showed somebody. It holds here at once, and in CompDesk as soon as it is reached. */
   private hid(): void {

@@ -51,6 +51,12 @@ input.t, select.t { min-height: 44px; width: 100%; border: 1px solid var(--muted
 .tick { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
 .tick input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--accent); }
 .tick b, .tick span { display: block; }
+.groups { border: 1px solid var(--line); border-radius: 10px; }
+.group { padding: 8px 18px; }
+.group + .group { border-top: 1px solid var(--line); }
+.group > .row { min-height: 46px; align-items: center; }
+.group .tick { align-items: center; min-height: 44px; }
+.ones { display: flex; flex-wrap: wrap; gap: 0 26px; padding-left: 34px; }
 .opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
 .opt:has(:checked) { border: 2px solid var(--accent); padding: 11px 13px; }
 .opt input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }

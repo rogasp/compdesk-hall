@@ -42,6 +42,8 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
     name: s.info.name ?? "",
     // On the deaf ones it does not go dark by itself: we do not hear what their timers load.
     hiding: { auto: hall.hidden.auto, count: hall.hidden.count, deaf: core.mats.filter((m) => s.boards[m]?.link !== "up" || core.faults.some((f) => f.mat === m)) },
+    /** The categories in JudoShiai, by age group, and which are dark in the stream. */
+    darkClasses: { broken: hall.darkClasses.broken, groups: hall.darkClasses.list(Object.values(s.classes), s.info) },
     strip: { port: strip.port, addresses: strip.addresses },
     settings: { judoshiai: hall.settings.judoshiai, hasPassword: hall.settings.password !== "", timers: hall.settings.timers },
   };
@@ -131,6 +133,13 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       if (x["way"] === "match" || x["way"] === "until") return hall.dark.darken(mat, x["way"], "computer");
       return x["way"] === "show" ? hall.dark.show(mat, typeof x["sure"] === "string" ? x["sure"] : null, "computer") : "choice";
     },
+    "/dark/classes": (x) => {
+      const { classes, info } = hall.core.state;
+      const [all, on] = [Object.values(classes), x["on"] === true];
+      const done = typeof x["group"] === "string" ? hall.darkClasses.setGroup(x["group"], on, all, info) : hall.darkClasses.setClass(String(x["name"]), on, all, info);
+      return done ? null : "choice";
+    },
+    "/dark/anew": () => (hall.darkClasses.startAnew(), null),
     "/hide/add": (x) => {
       const a = hall.core.state.athletes[String(x["index"])];
       // The number may be another person's by now.
