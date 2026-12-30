@@ -78,18 +78,17 @@ try {
   await until("the score is back", async () => (await page.locator(".cells").count()) > 0, 30);
   ok("and dark with the score back", await isDark());
   // JudoShiai's computer is off: a person can be hidden all the same, and the stream goes on.
-  const m = await mat();
-  ok("shown only after a yes", (await post("/dark", { mat: 1, way: "show" })) === "person" && (await isDark()));
-  ok("yes shows it", (await post("/dark", { mat: 1, way: "show", sure: m.dark.match })) === null);
-  await until("light", async () => !(await isDark()));
+  await post("/dark", { mat: 1, way: "show" });
+  await sleep(500);
+  ok("the button does not show a hidden person", (await mat()).dark.is === "person" && (await isDark()));
   // The category of the match, as JudoShiai has it, chosen on the page.
   for (const h of (await fetch(`${lab.STATUS}/people.json`).then((r) => r.json())).rows.filter((r) => r.id !== null).sort((x, y) => y.id - x.id)) await post("/hide/show", h);
-  await until("nobody is hidden", async () => (await mat()).dark.is === null);
+  await until("light when nobody is hidden", async () => (await mat()).dark.is === null && !(await isDark()));
   const groups = (await status()).darkClasses.groups;
   say(JSON.stringify(groups));
   ok("the categories come from JudoShiai", groups.length > 0);
   for (const g of groups) await post("/dark/classes", { group: g.group, on: true });
-  await until("dark for its category, also after the yes", isDark);
+  await until("dark for its category", isDark);
   ok("and it says why", (await mat()).dark.is === "class");
   await d("restart", "-t", "1", N.hall);
   await until("our program again", () => status(), 20);

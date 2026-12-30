@@ -30,7 +30,7 @@ test("the rest of the match ends with the next match, and until further notice d
   d.darken(1, "until", "computer");
   d.loaded(1, "m3", false);
   assert.equal(d.of(1).is, "until");
-  assert.equal(d.show(1, null, "computer"), null);
+  assert.equal(d.show(1, "computer"), null);
   assert.equal(d.is(1), false);
   // With no match loaded it is for the one that comes.
   d.darken(3, "match", "computer");
@@ -41,25 +41,28 @@ test("the rest of the match ends with the next match, and until further notice d
   for (const bad of [0, 51, 1.5, NaN]) assert.equal(d.darken(bad, "until", "computer"), "choice");
 });
 
-test("a hidden person is dark by itself, and shown only after a yes for just that match", () => {
+test("a hidden person and a dark category are never shown by the button, only what was darkened by hand", () => {
   const d = new Dark(folder());
   let auto = true;
   d.auto = () => auto;
-  d.loaded(1, "m1", true);
-  assert.equal(d.of(1).is, "person");
-  assert.equal(d.show(1, null, "computer"), "person");
-  assert.equal(d.show(1, "m0", "phone"), "person");
-  assert.equal(d.is(1), true);
-  assert.equal(d.show(1, "m1", "phone"), null);
-  assert.equal(d.is(1), false);
-  d.loaded(1, "m2", true);
-  assert.equal(d.of(1).is, "person");
-  // Darkened by hand too: one press must not show the person.
+  const log: string[] = [];
+  d.onLog = (_, mode) => log.push(mode);
+  for (const [person, klass, is] of [[true, null, "person"], [false, "U11-30", "class"], [true, "U11-30", "class"]] as const) {
+    d.loaded(1, `m-${is}-${String(klass)}`, person, klass);
+    d.show(1, "computer");
+    assert.equal(d.of(1).is, is);
+    d.darken(1, "until", "computer");
+    assert.deepEqual([d.of(1).is, d.of(1).way], [is, "until"]);
+    d.show(1, "computer");
+    assert.deepEqual([d.of(1).is, d.of(1).way], [is, null]);
+  }
+  assert.ok(log.includes("undo") && !log.includes("show"));
+  // By hand until further notice goes on after the person's match.
   d.darken(1, "until", "computer");
-  assert.equal(d.show(1, null, "computer"), "person");
   d.loaded(1, "m3", false);
   assert.equal(d.of(1).is, "until");
-  d.show(1, null, "computer");
+  d.show(1, "computer");
+  assert.equal(d.is(1), false);
   auto = false;
   d.loaded(1, "m4", true);
   assert.equal(d.is(1), false);
@@ -75,7 +78,7 @@ test("dark is kept over a new start, and a file that cannot be read means dark",
   fs.writeFileSync(path.join(data, "dark.json"), "{half");
   const broken = new Dark(data);
   assert.equal(broken.of(7).is, "until");
-  broken.show(7, null, "computer");
+  broken.show(7, "computer");
   const after = new Dark(data);
   assert.deepEqual([after.of(7).is, after.of(8).is], [null, "until"]);
 });
@@ -170,11 +173,9 @@ test("hidden on the computer's own page: gone from the stream at once, and dark 
   x.timer.send(labelBytes(5, 138, [0, 0, 0, 0, 0, 0, 1, 0, 0, 0]));
   await until(() => x.seen.at(-1)?.["dark"] === true && (x.seen.at(-1)?.["points"] as { second: number[] } | undefined)?.second.some((p) => p === 1) === true);
   assert.ok((await (await fetch(`${x.at}/mat/1`)).text()).includes('<body class="dark">'));
-  // Shown again only after a yes for the match that is there.
-  assert.equal(await x.post("/dark", { mat: 1, way: "show" }), "person");
-  assert.equal(await x.post("/dark", { mat: 1, way: "show", sure: x.h.dark.of(1).match }), null);
-  await until(() => x.seen.at(-1)?.["dark"] === undefined);
-  assert.ok(!SECRET.test(JSON.stringify(x.seen.at(-1))));
+  // The button does not show it. The person is still hidden, so the picture is dark.
+  assert.equal(await x.post("/dark", { mat: 1, way: "show" }), null);
+  assert.equal(x.h.dark.of(1).is, "person");
   // To CompDesk, in the log and in the report: no name.
   const s = x.h.core.state;
   const out = reading(s, "full", 2027, 13, (a) => x.h.hidden.isHidden(a, s.info));
@@ -185,7 +186,10 @@ test("hidden on the computer's own page: gone from the stream at once, and dark 
   x.h.core.state.athletes = Object.fromEntries(Object.entries(x.h.core.state.athletes).filter(([, a]) => !SECRET.test(a.last)));
   assert.deepEqual((await people()).rows?.filter((p) => p.id !== null).map((p) => [p.index, p.last]), [[null, secret.last]]);
   assert.ok(!SECRET.test(JSON.stringify([x.h.log.recent, x.h.report()])));
-  assert.deepEqual(x.h.log.recent.filter((l) => l.code === "dark").map((l) => [(l as { mode?: string }).mode, (l as { by?: string }).by]), [["person", "itself"], ["show", "computer"]]);
+  assert.deepEqual(x.h.log.recent.filter((l) => l.code === "dark").map((l) => [(l as { mode?: string }).mode, (l as { by?: string }).by]), [["person", "itself"], ["undo", "computer"]]);
+  // Taken off the list: shown at once.
+  assert.equal(await x.post("/hide/show", { id: 0, last: secret.last, first: secret.first }), null);
+  await until(() => x.seen.at(-1)?.["dark"] === undefined);
 });
 
 test("a lost timer, a timer that is back without a match, and a new start keep it dark", async (t) => {

@@ -208,9 +208,14 @@ export class Listening {
     this.onChange();
   }
   private darkNow(chose = false): void {
-    for (const mat of Object.keys(this.core.state.boards).map(Number)) {
+    for (const mat of new Set([...Object.keys(this.core.state.boards).map(Number), ...this.dark.known()])) {
       const on = this.core.loaded(mat);
-      if (on === null) continue;
+      if (on === null) {
+        if (!chose) continue;
+        const { klass } = this.dark.of(mat);
+        this.dark.let(mat, !this.hidden.careful, klass !== null && this.darkClasses.darkens([klass], true, Object.values(this.core.state.classes), this.core.state.info) === null);
+        continue;
+      }
       const { names, cut } = this.core.mayBeIn(mat);
       const s = this.core.state;
       const had = this.dark.of(mat);
@@ -230,7 +235,7 @@ export class Listening {
   private hid(): void {
     this.log.write("hide", 0, { count: this.hidden.count });
     this.here("HIDE-1", this.hidden.broken);
-    this.darkNow();
+    this.darkNow(true);
     this.send();
     this.onChange();
   }

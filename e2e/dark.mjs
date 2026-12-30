@@ -95,14 +95,14 @@ try {
   await obs.screenshot({ path: `${out}live.png` });
 
   await page.goto(`${url}/today`);
-  await page.waitForSelector("#dark-show-1");
+  await page.getByText("Mörk: en dold person är på mattan").waitFor();
+  ok("no button shows a hidden person", (await page.locator("#dark-show-1").count()) === 0);
+  await page.click("#dark-until-1");
+  await page.getByText("Också mörk för hand tills vidare").waitFor();
   await page.screenshot({ path: `${out}today-1200.png`, fullPage: true });
   await page.click("#dark-show-1");
-  await page.waitForSelector("dialog");
-  await page.screenshot({ path: `${out}ask-1200.png` });
-  await page.click("#ask-no");
-  await sleep(300);
-  ok("no is no", await isDark());
+  await page.waitForSelector("#dark-until-1");
+  ok("the button takes away only what was done by hand", await isDark());
 
   const looks = { gala: 1, corner: 1, club: 1, tv: 1 };
   const post = (what, x) => fetch(url + what, { method: "POST", headers: { origin: url }, body: JSON.stringify(x) }).then((r) => r.json());
@@ -127,11 +127,11 @@ try {
   ok("the page loaded again in OBS: dark at once", await isDark());
 
   await page.goto(`${url}/today`);
-  await page.waitForSelector("#dark-show-1");
-  await page.click("#dark-show-1");
+  await page.click('#now a[href="/people"], a[href="/people"]:not(nav a)');
+  await page.click("[data-show]");
   await page.click("#ask-yes");
-  await until("shown", async () => !(await isDark()));
-  ok("yes shows the picture, and still no name", !/KARIN|EXEMPEL|PROVSTADS/i.test(await text()));
+  await until("shown when the person is shown again", async () => !(await isDark()));
+  await page.goto(`${url}/today`);
   await page.waitForSelector("#dark-match-1");
   await page.click("#dark-match-1");
   await until("dark by hand", isDark);

@@ -19,7 +19,7 @@ const FORMS = {
   program: /^(JudoShiai|JudoTimer)$/,
   match: /^\d{1,9}#\d{1,5}$/,
   winner: /^(first|second)$/,
-  mode: /^(match|until|person|class|show)$/,
+  mode: /^(match|until|person|class|show|undo)$/,
   by: /^(computer|phone|itself)$/,
 } as const;
 export type Facts = { [K in keyof typeof FORMS]?: string } & { count?: number; format?: number };

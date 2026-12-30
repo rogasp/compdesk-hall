@@ -132,7 +132,7 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
     "/dark": (x) => {
       const mat = Number(x["mat"]);
       if (x["way"] === "match" || x["way"] === "until") return hall.dark.darken(mat, x["way"], "computer");
-      return x["way"] === "show" ? hall.dark.show(mat, typeof x["sure"] === "string" ? x["sure"] : null, "computer") : "choice";
+      return x["way"] === "show" ? hall.dark.show(mat, "computer") : "choice";
     },
     "/dark/classes": (x) => {
       const { classes, info } = hall.core.state;

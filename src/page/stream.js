@@ -134,4 +134,6 @@ view.addEventListener("change", async (e) => {
 });
 await knowFaults();
 await look();
+// It is drawn after the page has come, so the browser has not found it.
+if (location.hash === "#classes") document.getElementById("classes").scrollIntoView();
 setInterval(() => void look(), 1000);

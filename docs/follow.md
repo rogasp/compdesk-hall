@@ -141,8 +141,10 @@ above the camera in OBS.
   is not certain which category a match is in, one that could be dark counts as dark: the timer has
   room for only the start of the name. What is known to be dark stays so for that match when JudoShiai
   is lost or another competition is opened. If the file
-  cannot be read, every match is dark (HIDE-2). "Show the picture again" is for that match only.
-- To show the picture while a hidden person is on the mat takes an extra yes, for that match only.
+  cannot be read, every match is dark (HIDE-2).
+- "Show the picture again" takes away only what was darkened by hand. A dark category is shown by
+  unticking it, and a hidden person's match by showing the person again. Both hold at once. A dark
+  category goes before everything else: the page then says only that.
 
 This is a help, not full protection, and the organiser is responsible. The screens in the hall,
 JudoShiai's lists and the sound are not changed. If the strip is taken away in OBS, or OBS is started

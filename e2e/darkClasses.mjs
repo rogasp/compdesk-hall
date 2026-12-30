@@ -77,11 +77,7 @@ try {
   await phone.waitForSelector("[data-group]");
   await phone.screenshot({ path: `${out}stream-390.png`, fullPage: true });
   ok("no sideways scroll", await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await page.click("#dark-show-1");
-  await until("shown for this match", async () => !(await isDark()));
-  timer.send(...match("U9-28"));
-  await until("the next one is dark", isDark);
-  ok("shown for one match only", true);
+  ok("no button shows a dark category", (await page.locator("#dark-show-1").count()) === 0);
   await page.uncheck('[data-group="U9"]');
   await until("not chosen: shown at once", async () => !(await isDark()));
   // Every one in it: the group. Without one: the others.

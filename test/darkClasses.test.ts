@@ -95,34 +95,19 @@ test("known to be dark stays dark for that match, until the organiser says other
   assert.equal(d.is(1), false);
 });
 
-test("shown for one match only, and what is chosen after a yes is dark all the same", () => {
+test("a mat that cannot be read lights up when what it was dark for is taken away, and only then", () => {
   const data = folder();
   const d = new Dark(data);
-  d.auto = () => false;
-  d.loaded(1, "m1", false, "U11-30");
-  assert.deepEqual([d.of(1).is, d.of(1).klass], ["class", "U11-30"]);
+  d.loaded(1, "m1", true, "U11-30");
   assert.equal(new Dark(data).of(1).is, "class");
-  assert.equal(d.show(1, "m0", "computer"), "class");
-  assert.equal(d.show(1, "m1", "computer"), null);
-  assert.equal(d.is(1), false);
-  d.loaded(1, "m2", false, "U11-30");
+  d.let(1, false, false);
   assert.equal(d.of(1).is, "class");
-  d.loaded(1, "m3", false, null);
+  d.let(1, false, true);
+  assert.equal(d.of(1).is, "person");
+  d.let(1, true, false);
   assert.equal(d.is(1), false);
-  d.show(1, null, "computer");
-  d.loaded(1, "m3", false, "U13-42");
-  assert.equal(d.of(1).is, "class");
-  // The same for a person who is hidden after the picture was shown.
-  d.auto = () => true;
-  d.loaded(1, "m4", false);
-  d.show(1, null, "computer");
-  d.loaded(1, "m4", true);
-  assert.equal(d.of(1).is, "person");
-  // With both, a hidden person still needs the extra yes, and by hand still counts.
-  d.loaded(1, "m5", true, "U11-30");
-  assert.equal(d.of(1).is, "person");
   d.darken(1, "until", "computer");
-  d.loaded(1, "m6", false, null);
+  d.let(1, true, true);
   assert.equal(d.of(1).is, "until");
 });
 
@@ -216,8 +201,15 @@ test("chosen on the page: dark at once, by the whole name of the category, and l
   await until(() => !x.h.dark.is(1));
   x.timer.send(...load("Herrar ", B, A));
   await until(() => x.h.dark.of(1).is === "class");
-  assert.equal(await x.post("/dark", { mat: 1, way: "show" }), "class");
-  assert.equal(await x.post("/dark", { mat: 1, way: "show", sure: x.h.dark.of(1).match }), null);
+  // The button does not show a dark category.
+  assert.equal(await x.post("/dark", { mat: 1, way: "show" }), null);
+  assert.equal(x.h.dark.of(1).is, "class");
+  // The timer has nothing on it now: unticking is the only way, so it must do.
+  x.timer.hello = [clockBytes(5, 240)];
+  for (const s of x.timer.sockets) s.destroy();
+  await until(() => x.h.core.loaded(1) === null, 9000);
+  assert.equal(x.h.dark.of(1).is, "class");
+  for (const g of x.h.darkClasses.list(Object.values(x.h.core.state.classes), x.h.core.state.info)) if (g.classes.some((c) => c.on)) assert.equal(await x.post("/dark/classes", { group: g.group, on: false }), null);
   assert.equal(x.h.dark.is(1), false);
   // A new category on the timer that JudoShiai has not told us of, in a dark group.
   assert.equal(await x.post("/dark/classes", { group: "U11", on: true }), null);
