@@ -20,9 +20,8 @@ async function page(how, code, { check = code, seconds = 40, alone = true } = {}
   const after = ((Date.now() - at) / 1000).toFixed(1);
   let found = "";
   if (check) {
-    await lab.press("/check");
-    const html = await (await fetch(`${lab.STATUS}/`)).text();
-    found = /<td class="bad">Fault<td>.*?<small>([A-Z]+-\d)<\/small>/.exec(html)?.[1] ?? "none";
+    const { steps } = await (await lab.press("/check")).json();
+    found = steps.find((x) => x.state === "fault")?.code ?? "none";
   }
   const yes = last.includes(code) && (!alone || last.length === 1) && (!check || code.startsWith(found) || found === check);
   ok(`${how}: the page says ${last.join(", ")} after ${after} s${check ? `, the check ${found}` : ""}`, yes);

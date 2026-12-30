@@ -82,7 +82,7 @@ try {
   await p.click("#dark-show-1");
   await p.keyboard.press("Escape");
   program.password = "judo";
-  await p.waitForSelector('#now [data-how="JS-4"]', { timeout: 25000 });
+  await p.waitForSelector('#now [data-how="JS-4"]', { timeout: 45000 });
   await p.click('[data-how="JS-4"]');
   await p.screenshot({ path: `${out}fault.png` });
   ok("a fault has its steps", (await p.locator("#how-panel li").count()) === 2);

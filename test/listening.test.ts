@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { AddressInfo } from "node:net";
 import { followStatusServer } from "../src/followStatus.ts";
 import { Listening } from "../src/listening.ts";
-import { QUESTIONS } from "../src/program.ts";
+import { Program, QUESTIONS } from "../src/program.ts";
 import { Strip } from "../src/strip.ts";
 import { folder, until } from "./help.ts";
 import { clockBytes, FakeProgram, labelBytes, LiveTimer, matchBytes } from "./listen.help.ts";
@@ -59,6 +59,34 @@ test("names a wrong password, a too old version and an answer that is not one", 
   x.program.mode = "broken";
   await until(() => x.h.core.state.program.link === "JS-5");
   assert.ok(!JSON.stringify([x.h.log.recent, x.h.report()]).includes("hemligt"));
+});
+
+test("a password that has worked is not called wrong because JudoShiai hangs up for a moment", async (t) => {
+  const fake = new FakeProgram([A, B]);
+  fake.password = "hemligt";
+  const said: string[] = [];
+  const program = new Program("127.0.0.1", "hemligt", (x) => x.k === "program" && said.push(x.link), await fake.listen());
+  program.trustMs = 1_500;
+  t.after(() => {
+    program.close();
+    fake.close();
+  });
+  await until(() => said.at(-1) === "ok");
+  // As when it is busy: no answer, only a hang-up.
+  fake.password = "x";
+  await until(() => said.at(-1) !== "ok");
+  assert.equal(said.at(-1), "JS-7");
+  await assert.rejects(program.probe(), { code: "JS-7" });
+  fake.password = "hemligt";
+  await until(() => said.at(-1) === "ok");
+  assert.ok(!said.includes("JS-4"));
+  // Changed in JudoShiai during the competition: then it is said, a little later.
+  fake.password = "nytt";
+  await until(() => said.at(-1) === "JS-4", 8_000);
+  assert.deepEqual(said, ["ok", "JS-7", "ok", "JS-7", "JS-4"]);
+  // Another one is typed: that one has never worked, so it is said at once.
+  program.password = "fel";
+  await assert.rejects(program.probe(), { code: "JS-4" });
 });
 
 test("names a timer whose four places are taken, and takes one when it is free", async (t) => {
