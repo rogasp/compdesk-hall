@@ -20,9 +20,8 @@ async function page(how, code, { check = code, seconds = 40, alone = true } = {}
   const after = ((Date.now() - at) / 1000).toFixed(1);
   let found = "";
   if (check) {
-    await lab.press("/check");
-    const html = await (await fetch(`${lab.STATUS}/`)).text();
-    found = /<td class="bad">Fault<td>.*?<small>([A-Z]+-\d)<\/small>/.exec(html)?.[1] ?? "none";
+    const { steps } = await (await lab.press("/check")).json();
+    found = steps.find((x) => x.state === "fault")?.code ?? "none";
   }
   const yes = last.includes(code) && (!alone || last.length === 1) && (!check || code.startsWith(found) || found === check);
   ok(`${how}: the page says ${last.join(", ")} after ${after} s${check ? `, the check ${found}` : ""}`, yes);
@@ -35,6 +34,8 @@ const fake = (name, server, port, answer) => d("run", "-d", "--name", name, "--n
 
 const parts = {
   async program() {
+    // The password of an earlier run is saved there.
+    fs.rmSync(path.join(out, "data", "settings.json"), { force: true });
     await lab.startHall();
     await page("nothing is started but our program", "JS-1");
     await fake("hall-follow-old", "JudoShiai/2.0", 8088, `require("http").createServer((q,s)=>{s.writeHead(404);s.end()})`);

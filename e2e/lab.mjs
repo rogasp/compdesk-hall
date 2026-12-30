@@ -111,7 +111,7 @@ export async function startHall(...given) {
 export const noInternet = () => d("run", "--rm", "--network", `container:${N.hall}`, "--cap-add", "NET_ADMIN", "--entrypoint", "sh", "hall-follow-tools", "-c",
   "for a in 127.0.0.0/8 10.213.7.0/24 224.0.0.0/4; do iptables -A OUTPUT -d $a -j ACCEPT; done; iptables -A OUTPUT -j DROP");
 export const status = async () => (await fetch(`${STATUS}/status.json`)).json();
-export const press = (what, form = {}) => fetch(`${STATUS}${what}`, { method: "POST", redirect: "manual", headers: { origin: STATUS }, body: new URLSearchParams(form) });
+export const press = (what, form = {}) => fetch(`${STATUS}${what}`, { method: "POST", redirect: "manual", headers: { origin: STATUS, accept: "application/json" }, body: new URLSearchParams(form) });
 export const codes = async () => (await status()).faults.map((f) => `${f.code}${f.mat ? ` mat ${f.mat}` : ""}`);
 
 /** Stands in for a JudoTimer that corrects a result: JudoShiai takes it as it takes any other. */

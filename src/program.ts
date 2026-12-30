@@ -184,6 +184,11 @@ export class Program {
   slowest = 0;
   /** When it last answered. */
   heard = 0;
+  /** The password it last answered to, and since when it has hung up on that one. */
+  private worked: string | null = null;
+  private hungUp = 0;
+  /** So long a password that has worked is taken to be right: it was not changed, JudoShiai is busy. */
+  trustMs = 20_000;
   /** Everything has been asked for once more, so what we have belongs together. */
   onWhole: () => void = () => {};
 
@@ -205,7 +210,15 @@ export class Program {
 
   private async question(body: Record<string, unknown>): Promise<unknown> {
     const t = Date.now();
-    const answer = await ask(this.address, { pw: this.password, ...body }, this.port);
+    const password = this.password;
+    const answer = await ask(this.address, { pw: password, ...body }, this.port).catch((e: unknown) => {
+      // A hang-up says neither "wrong password" nor "busy".
+      if (!(e instanceof Refused) || e.code !== "JS-4" || password !== this.worked) throw e;
+      this.hungUp ||= t;
+      throw Date.now() - this.hungUp < this.trustMs ? new Refused("JS-7", e.error) : e;
+    });
+    this.worked = password;
+    this.hungUp = 0;
     this.heard = Date.now();
     this.slowest = Math.max(this.slowest * 0.99, Date.now() - t);
     return answer;
