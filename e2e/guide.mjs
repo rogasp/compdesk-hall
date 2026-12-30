@@ -160,14 +160,14 @@ try {
   await head("Allt fungerar");
   await shot("5-test");
   ok("the same competition with its entries, and no second one", (await psql(DB, "select e.id, e.followed, (select count(*) from entries x where x.event_id = e.id) from events e")).trim() === `${wanted.trim()}|t|3`);
-  const preview = await page.getAttribute("a[target=_blank]", "href");
+  const preview = await page.getAttribute(`a[target=_blank][href^="${LIVE}/"]`, "href");
   const slug = new URL(preview).pathname.slice(1);
   ok("before Publish nobody can see it", (await seen(slug)).status === 404);
   const look = await context.newPage();
   look.on("pageerror", (e) => bad.push(e.message));
   await look.goto(preview);
-  await look.waitForSelector("nav", { timeout: 15_000 });
-  await look.waitForSelector(".preview", { timeout: 5_000 });
+  await look.waitForSelector("nav", { timeout: 15_000 }).catch(async (e) => { await look.screenshot({ path: path.join(shots, "6-wrong.png") }); say(`${look.url()} ${(await look.innerText("body")).slice(0, 300)}`); throw e; });
+  await look.getByRole("status").first().waitFor({ timeout: 5_000 });
   await look.screenshot({ path: path.join(shots, "6-live-page.png") });
   await look.close();
   await note("Klubben måste godkännas");
