@@ -34,6 +34,8 @@ const fake = (name, server, port, answer) => d("run", "-d", "--name", name, "--n
 
 const parts = {
   async program() {
+    // The password of an earlier run is saved there.
+    fs.rmSync(path.join(out, "data", "settings.json"), { force: true });
     await lab.startHall();
     await page("nothing is started but our program", "JS-1");
     await fake("hall-follow-old", "JudoShiai/2.0", 8088, `require("http").createServer((q,s)=>{s.writeHead(404);s.end()})`);
