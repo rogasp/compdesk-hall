@@ -2,11 +2,12 @@
 /**
  * The strip for the stream: one page per mat, for OBS on any computer in the hall. This is
  * the only thing other computers can open. It can only be read, and it holds what the stream shows
- * and nothing more: names the way the organiser chose, club, country, category, score and clock, and
+ * and nothing more: names the way the organiser chose, club, country and its flag, category, score and clock, and
  * the template it is drawn with.
  */
 import http from "node:http";
 import type { ScreenView } from "./listening.ts";
+import { sendFlag } from "./flags.ts";
 import { hallOnly } from "./hallNet.ts";
 import type { Looks } from "./looks.ts";
 import { files, PAGE_FONTS, sendFile, TEMPLATE_FONTS } from "./pageFiles.ts";
@@ -22,7 +23,7 @@ const HEAD = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'self'",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'",
 };
 /** An address in the hall. A web site elsewhere must not reach this through a name that points here. */
 const HALL_NAME = /^(localhost|[a-z0-9-]+|[a-z0-9-]+\.(local|lan|home|internal)|\d{1,3}(\.\d{1,3}){3})$/i;
@@ -92,7 +93,7 @@ export class Strip {
     if (!HALL_NAME.test((req.headers.host ?? "").replace(/:\d+$/, ""))) return no(403, "only in the hall");
     if (req.method !== "GET") return no(405, "read only");
     const url = (req.url ?? "/").split("?")[0] ?? "/";
-    if (sendFile(res, FILES, url, HEAD)) return;
+    if (sendFlag(res, url, HEAD) || sendFile(res, FILES, url, HEAD)) return;
     const key = /^\/look\/([0-9a-f]{16})\.json$/.exec(url)?.[1];
     const look = key === undefined ? null : (this.looks?.shown(key) ?? null);
     if (look !== null) return void res.writeHead(200, { ...HEAD, "content-type": "application/json" }).end(look);

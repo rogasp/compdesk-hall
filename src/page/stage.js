@@ -9,8 +9,8 @@ import { HOW, time, WORDS } from "/words.js";
 /** What a text can hold in {braces}. */
 const SCORE = ["ippon", "waza", "yuko"];
 export const FIELDS = [
-  ...["white", "blue"].flatMap((s) => ["name", "club", "country", ...SCORE].map((k) => `${s}.${k}`)),
-  "clock", "hold", "category", "mat", "next", "winner.name", "winner.club", "how", "now", "idle.tag", "idle.title", "idle.text", "word.mat", "word.now", "word.soon", "word.winner",
+  ...["white", "blue"].flatMap((s) => ["name", "club", "country", "flag", ...SCORE].map((k) => `${s}.${k}`)),
+  "clock", "hold", "category", "mat", "next", "winner.name", "winner.club", "winner.flag", "how", "now", "idle.tag", "idle.title", "idle.text", "word.mat", "word.now", "word.soon", "word.winner",
 ];
 const SIDE = { white: ["first", 1], blue: ["second", 2] };
 const nameOf = (s, colour, W) => s.name ?? (s.hidden ? W.hidden : colour);
@@ -24,6 +24,9 @@ function idleOf(v, field, W, mat) {
   const on = (v.going ?? []).map((n) => `${W.onMat} ${n}`);
   return on.length === 0 ? "" : W.going.replace("{x}", on.length === 1 ? on[0] : `${on.slice(0, -1).join(", ")}${W.and}${on.at(-1)}`);
 }
+/** A flag stands in the text like a letter: between two signs that no name has. */
+const FLAG = /\uE000([a-z]{2}(?:-[a-z]{3})?)\uE001/;
+const flagIn = (s) => (s?.flag ? `\uE000${s.flag}\uE001` : "");
 /** One field's text. Empty = there is nothing to show, never an old value. */
 export function valueOf(v, field, W, mat) {
   const [a, b] = field.split(".");
@@ -32,11 +35,12 @@ export function valueOf(v, field, W, mat) {
     if (s === undefined) return "";
     if (b === "name") return nameOf(s, W[a], W);
     if (b === "club" || b === "country") return s[b] ?? "";
+    if (b === "flag") return flagIn(s);
     // Only while the timer is heard.
     if (v.phase !== "live" || (b === "yuko" && !v.yuko)) return "";
     return String(v.points[SIDE[a][0]][SCORE.indexOf(b)]);
   }
-  if (a === "winner") return v.phase !== "win" ? "" : b === "name" ? nameOf(v.winner, W[v.side === 1 ? "white" : "blue"], W) : v.winner.club;
+  if (a === "winner") return v.phase !== "win" ? "" : b === "flag" ? flagIn(v.winner) : b === "name" ? nameOf(v.winner, W[v.side === 1 ? "white" : "blue"], W) : v.winner.club;
   if (a === "idle") return idleOf(v, b, W, mat);
   if (a === "word") return W[b];
   if (a === "clock") return v.phase === "lost" ? W.now : v.phase === "live" && v.clock !== null ? time(v.clock) : "";
@@ -164,7 +168,15 @@ export class Stage {
     x.update = () => {
       const now = fill(o.text, this.get);
       if (now === was) return;
-      line.textContent = now;
+      // Every second part is a flag. Names are set as text.
+      line.replaceChildren(...now.split(FLAG).flatMap((part, i, all) => {
+        if (i % 2 === 0) return part === "" ? [] : [part];
+        const flag = document.createElement("img");
+        flag.className = all[i + 1] === "" ? "st-flag" : "st-flag st-before";
+        flag.src = `/flag/${part}.svg`;
+        flag.alt = "";
+        return [flag];
+      }));
       line.style.fontSize = "";
       // Not on the page yet: measured the next time.
       if (o.long !== "cut" && line.clientWidth === 0 && now !== "") return;
@@ -182,7 +194,7 @@ export class Stage {
     let [was, width] = [null, 1];
     x.again = () => void (was = null);
     x.update = () => {
-      const now = `${fill(o.text, this.get).trimEnd()}\u2003\u2003`;
+      const now = `${fill(o.text, this.get).replace(new RegExp(FLAG, "g"), "").trimEnd()}\u2003\u2003`;
       if (now === was) return;
       was = now;
       line.textContent = now;

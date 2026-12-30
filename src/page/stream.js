@@ -11,10 +11,12 @@ let copied = "";
 let said = null;
 let darkSaid = null;
 let classSaid = null;
+let flagsSaid = null;
 /** The groups whose categories are shown one by one. */
 const opened = new Set();
 
 view.innerHTML = `<div class="in"><div class="row"><h1 class="grow">${t("menu.stream")}</h1><a class="b" href="/look">${t("look.link")}</a></div><div class="in-now" id="now"></div>
+<div class="stack"><label class="field"><span>${t("flags.h")}</span><select class="t" id="flags" disabled>${["auto", "always", "never"].map((x) => `<option value="${x}">${t(`flags.${x}`)}</option>`).join("")}</select></label><div id="flags-said" role="status"></div></div>
 <div class="stack"><label class="tick"><input type="checkbox" id="auto" disabled><span><b>${t("hide.auto")}</b><span class="s m">${t("hide.autop")}</span></span></label><div id="deaf" role="status"></div></div>
 <section class="stack" id="classes" aria-labelledby="classes-h"></section></div>`;
 
@@ -61,6 +63,10 @@ function draw() {
   if (next !== drawn) patch(document.getElementById("now"), (drawn = next));
   if (s === null) return;
   drawClasses();
+  const flags = document.getElementById("flags");
+  flags.disabled = false;
+  if (document.activeElement !== flags) flags.value = s.strip.flags;
+  patch(document.getElementById("flags-said"), flagsSaid === null ? "" : `<div class="note bad"><b>${t(`hide.e.${flagsSaid}`)}</b></div>`);
   const { auto, count, deaf } = s.hiding;
   const box = document.getElementById("auto");
   box.disabled = false;
@@ -112,6 +118,10 @@ view.addEventListener("change", async (e) => {
     // Stays open when the last one in it is taken away.
     if (name !== undefined) for (const x of s.darkClasses.groups) if (x.classes.some((c) => c.name === name)) opened.add(x.group);
     classSaid = await tell("/dark/classes", { ...(g === undefined ? { name } : { group: g }), on: e.target.checked });
+    return look();
+  }
+  if (e.target.id === "flags") {
+    flagsSaid = await tell("/flags", { show: e.target.value });
     return look();
   }
   if (e.target.id !== "auto") return;

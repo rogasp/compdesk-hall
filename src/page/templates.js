@@ -17,7 +17,7 @@ function next(n, font, weight, bg) {
     o("text", n("category"), 260, 290, 1400, 90, words("{category}", 72, "$light", big)),
     ...[["white", "$ink", 240, "left"], ["blue", "$light", 980, "right"]].flatMap(([side, ink, x, anim]) => [
       o("box", n(`${side}.plate`), x, 440, 700, 280, fill(`$${side}`, 0.94), { radius: 22, anim }),
-      o("text", n(`${side}.name`), x + 30, 480, 640, 120, words(`{${side}.name}`, 78, ink, big)),
+      o("text", n(`${side}.name`), x + 30, 480, 640, 120, words(`{${side}.flag}{${side}.name}`, 78, ink, big)),
       o("text", n(`${side}.club`), x + 30, 610, 640, 50, words(`{${side}.club}`, 32, ink, { align: "center", font: "Inter", weight: 500 })),
     ]),
     o("slides", n("sponsors"), 800, 800, 320, 152, { sponsors: true, images: [], every: 4, effect: "fade", fit: "contain", radius: 10 }),
@@ -31,7 +31,7 @@ function win(n, font, weight, bg) {
     o("box", n("plate"), 360, 250, 1200, 560, fill("$dark", 0.9), { radius: 28, shadow: 0.5, anim: "pop" }),
     o("box", n("winner.color"), 420, 250, 1080, 18, fill("$winner")),
     o("text", n("how"), 400, 300, 1120, 240, words("{how}", 220, "$accent", { ...big, anim: "pop" })),
-    o("text", n("winner.name"), 400, 560, 1120, 130, words("{winner.name}", 96, "$light", big)),
+    o("text", n("winner.name"), 400, 560, 1120, 130, words("{winner.flag}{winner.name}", 96, "$light", big)),
     o("text", n("winner.club"), 400, 700, 1120, 56, words("{winner.club}", 36, "$light", { align: "center", font: "Inter", weight: 500, textOpacity: 0.8 })),
   ];
 }
@@ -66,9 +66,9 @@ function standard(n) {
     o("box", n("white.plate"), 42, 914, 915, 86, fill("$white", 0.88), { radius: 8, anim: "up" }),
     o("box", n("blue.plate"), 963, 914, 915, 86, fill("$blue", 0.88), { radius: 8, anim: "up" }),
     held("white", 42), held("blue", 963),
-    o("text", n("white.name"), 54, 927, 680, 40, words("{white.name}", 34, "$ink", { upper: true })),
+    o("text", n("white.name"), 54, 927, 680, 40, words("{white.flag}{white.name}", 34, "$ink", { upper: true })),
     o("text", n("white.club"), 54, 966, 680, 24, words("{white.club}", 15, "$ink", { font: "Inter", weight: 500, textOpacity: 0.85 })),
-    o("text", n("blue.name"), 1186, 927, 680, 40, words("{blue.name}", 34, "$light", { upper: true, align: "right" })),
+    o("text", n("blue.name"), 1186, 927, 680, 40, words("{blue.flag}{blue.name}", 34, "$light", { upper: true, align: "right" })),
     o("text", n("blue.club"), 1186, 966, 680, 24, words("{blue.club}", 15, "$light", { font: "Inter", weight: 500, align: "right", textOpacity: 0.85 })),
     ...cell("white", 787, false), ...cell("blue", 975, true),
     o("shido", n("white.shido"), 723, 946, 50, 22, { who: "white", align: "right" }),
@@ -89,9 +89,9 @@ function gala(n) {
     o("box", n("blue.plate"), 1050, 892, 800, 104, fill("$blue", 0.96, { color2: "#0b237a", opacity2: 0.96, angle: 90 }), { skew: -14, anim: "right" }),
     o("box", n("white.edge"), 60, 892, 14, 104, fill("$accent"), { skew: -14, anim: "left" }),
     o("box", n("blue.edge"), 1846, 892, 14, 104, fill("$accent"), { skew: -14, anim: "right" }),
-    o("text", n("white.name"), 112, 906, 520, 56, words("{white.name}", 42, "$ink", { ...A, upper: true })),
+    o("text", n("white.name"), 112, 906, 520, 56, words("{white.flag}{white.name}", 42, "$ink", { ...A, upper: true })),
     o("text", n("white.club"), 112, 960, 520, 28, words("{white.club}", 21, "$ink", B)),
-    o("text", n("blue.name"), 1288, 906, 520, 56, words("{blue.name}", 42, "$light", { ...A, upper: true, align: "right" })),
+    o("text", n("blue.name"), 1288, 906, 520, 56, words("{blue.flag}{blue.name}", 42, "$light", { ...A, upper: true, align: "right" })),
     o("text", n("blue.club"), 1288, 960, 520, 28, words("{blue.club}", 21, "$light", { ...B, align: "right" })),
     o("text", n("white.score"), 652, 892, 190, 104, words(score("white"), 76, "$ink", { ...A, align: "center", spacing: 12 })),
     o("text", n("blue.score"), 1080, 892, 190, 104, words(score("blue"), 76, "$light", { ...A, align: "center", spacing: 12 })),
@@ -109,7 +109,7 @@ function corner(n) {
   const score = (s) => SCORE.map((k) => `{${s}.${k}}`).join(" ");
   const row = (side, y, ink) => [
     o("box", n(`${side}.plate`), 56, y, 504, 46, fill(`$${side}`, 0.96), { radius: 8 }),
-    o("text", n(`${side}.name`), 72, y, 300, 46, words(`{${side}.name}`, 26, ink, A)),
+    o("text", n(`${side}.name`), 72, y, 300, 46, words(`{${side}.flag}{${side}.name}`, 26, ink, A)),
     o("shido", n(`${side}.shido`), 376, y + 13, 60, 20, { who: side, align: "right" }),
     o("text", n(`${side}.score`), 444, y, 104, 46, words(score(side), 30, ink, { ...A, weight: 900, align: "right" })),
   ];
@@ -128,9 +128,9 @@ function club(n) {
     o("box", n("bar"), 0, 930, 1920, 150, fill("$dark", 0.92, { color2: "$accent", opacity2: 0.92, angle: 90 })),
     o("box", n("white.plate"), 180, 880, 640, 110, fill("$white"), { radius: 55, shadow: 0.35, anim: "up" }),
     o("box", n("blue.plate"), 1100, 880, 640, 110, fill("$blue"), { radius: 55, shadow: 0.35, anim: "up" }),
-    o("text", n("white.name"), 226, 890, 380, 56, words("{white.name}", 42, "$ink", { ...A, weight: 900 })),
+    o("text", n("white.name"), 226, 890, 380, 56, words("{white.flag}{white.name}", 42, "$ink", { ...A, weight: 900 })),
     o("text", n("white.club"), 226, 942, 380, 30, words("{white.club}", 22, "$ink", { ...A, weight: 500 })),
-    o("text", n("blue.name"), 1314, 890, 380, 56, words("{blue.name}", 42, "$light", { ...A, weight: 900, align: "right" })),
+    o("text", n("blue.name"), 1314, 890, 380, 56, words("{blue.flag}{blue.name}", 42, "$light", { ...A, weight: 900, align: "right" })),
     o("text", n("blue.club"), 1314, 942, 380, 30, words("{blue.club}", 22, "$light", { ...A, weight: 500, align: "right" })),
     o("text", n("white.score"), 620, 890, 180, 90, fill("$accent"), { radius: 45 }, words(score("white"), 50, "$dark", { ...A, weight: 900, align: "center" })),
     o("text", n("blue.score"), 1120, 890, 180, 90, fill("$light"), { radius: 45 }, words(score("blue"), 50, "$blue", { ...A, weight: 900, align: "center" })),
@@ -146,7 +146,7 @@ function club(n) {
 function tv(n) {
   const B = { font: "Big Shoulders Display", weight: 900 };
   const half = (side, y, ink, cell) => [
-    o("text", n(`${side}.name`), 60, y + 40, 1120, 190, words(`{${side}.name}`, 150, ink, { ...B, upper: true })),
+    o("text", n(`${side}.name`), 60, y + 40, 1120, 190, words(`{${side}.flag}{${side}.name}`, 150, ink, { ...B, upper: true })),
     o("text", n(`${side}.club`), 64, y + 240, 900, 70, words(`{${side}.club}`, 50, ink, { textOpacity: 0.8 })),
     ...SCORE.map((k, i) => o("text", n(`${side}.${k}`), 1210 + i * 230, y + 45, 210, 340, cell, { radius: 14 }, words(`{${side}.${k}}`, 240, ink, { ...B, align: "center" }))),
     o("shido", n(`${side}.shido`), 64, y + 326, 240, 72, { who: side, align: "left" }),

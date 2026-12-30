@@ -190,8 +190,8 @@ test("the status page opens only on this computer, and its buttons only from the
   assert.equal((await get(port, "/", { headers: { host: "evil.example.com" } })).status, 403);
   assert.equal((await get(port, "/check", { method: "POST" })).status, 403);
   await until(() => x.h.core.matchOn(1) !== null);
-  const now = JSON.parse((await get(port, "/status.json")).body) as { strip: { port: number; addresses: string[] }; faults: { code: string }[] };
-  assert.deepEqual([now.strip, now.faults.some((f) => f.code === "STRIP-1")], [{ port: 4382, addresses: ["192.168.1.20"] }, true]);
+  const now = JSON.parse((await get(port, "/status.json")).body) as { strip: { port: number; addresses: string[]; flags: string }; faults: { code: string }[] };
+  assert.deepEqual([now.strip, now.faults.some((f) => f.code === "STRIP-1")], [{ port: 4382, addresses: ["192.168.1.20"], flags: "auto" }, true]);
   // Without CompDesk there is no guide and no live page: how it is today comes first.
   assert.equal((await get(port, "/")).status, 303);
   assert.equal((await get(port, "/live")).status, 404);

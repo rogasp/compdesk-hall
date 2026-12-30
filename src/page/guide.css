@@ -51,6 +51,9 @@ input.t, select.t { min-height: 44px; width: 100%; border: 1px solid var(--muted
 .tick { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
 .tick input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--accent); }
 .tick b, .tick span { display: block; }
+.flag { aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6% / 8%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); flex: none; }
+.with-flag { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.with-flag .flag { height: 1em; }
 .groups { border: 1px solid var(--line); border-radius: 10px; }
 .group { padding: 8px 18px; }
 .group + .group { border-top: 1px solid var(--line); }

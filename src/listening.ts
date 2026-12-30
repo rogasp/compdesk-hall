@@ -12,6 +12,7 @@ import { Dark, matchDigest } from "./dark.ts";
 import { DarkClasses } from "./darkClasses.ts";
 import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
+import { isFlagChoice, type FlagChoice } from "./flags.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
 import { FollowCloud, reading, type Chosen, type Reading } from "./followCloud.ts";
@@ -27,7 +28,7 @@ import { Recorder, type Report } from "./report.ts";
 import { readFile, replaceFile, type Pairing } from "./store.ts";
 
 const TICK_MS = 500;
-export type Settings = { judoshiai: string; password: string; timers: Record<string, string> };
+export type Settings = { judoshiai: string; password: string; timers: Record<string, string>; flags: FlagChoice };
 export type Step = { id: "net" | "program" | "timers" | "mat" | "disk" | "internet" | "cloud"; what: string; state: "ok" | "fault" | "not-tested" | "not-used"; code?: Code; mat?: number };
 export type Options = {
   data: string;
@@ -91,6 +92,7 @@ export class Listening {
     this.core = new Follow(options.children, emptyState(Date.now()));
     this.log = new HallLog(path.join(options.data, "log"));
     this.settings = this.load();
+    this.core.flags = this.settings.flags;
     this.dark = new Dark(options.data);
     this.hidden = new Hidden(options.data);
     this.darkClasses = new DarkClasses(options.data);
@@ -388,7 +390,7 @@ export class Listening {
     } catch {
       // None yet.
     }
-    return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {} };
+    return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {}, flags: isFlagChoice(had.flags) ? had.flags : "auto" };
   }
   /** Null = saved; otherwise what to tell the person. */
   /** Null = saved, else a code the page has words for. */
@@ -403,6 +405,16 @@ export class Listening {
     Object.assign(this.settings, { judoshiai, timers: byMat, ...(password === null ? {} : { password }) });
     if (this.program !== null) this.program.password = this.settings.password;
     this.connect();
+    return this.keepSettings();
+  }
+  /** The flags on the strip. */
+  chooseFlags(flags: FlagChoice): string | null {
+    this.settings.flags = flags;
+    this.core.flags = flags;
+    this.onChange();
+    return this.keepSettings();
+  }
+  private keepSettings(): string | null {
     try {
       fs.mkdirSync(this.options.data, { recursive: true, mode: 0o700 });
       fs.writeFileSync(this.settingsFile, JSON.stringify(this.settings), { mode: 0o600 });

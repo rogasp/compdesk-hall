@@ -17,6 +17,11 @@ body.preview { background: linear-gradient(160deg, #4a5a52, #2b3a44); }
 
 .strip { position: fixed; inset-inline: 2.2vw; bottom: 3vh; display: flex; flex-direction: column; gap: 6px; color: #e9edf4; animation: slide .5s cubic-bezier(.2, .9, .25, 1) both; }
 .halves { display: flex; gap: 6px; height: 86px; }
+/* A flag is never round: its own shape, with slightly rounded corners. */
+.flag { aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6% / 8%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); flex: none; }
+.name .flag { height: .72em; margin-inline: 1px .32em; vertical-align: -.02em; }
+.card .flag { height: 7.4vh; }
+.line .flag { height: 7vh; }
 .half { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-radius: 8px; }
 .half.white { background: rgba(244, 246, 249, .88); }
 .half.blue { background: rgba(31, 79, 180, .88); flex-direction: row-reverse; }
