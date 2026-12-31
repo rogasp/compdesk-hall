@@ -186,7 +186,7 @@ try {
   await sleep(500);
   const s = await context.newPage();
   watch(s);
-  await s.goto("http://127.0.0.1:4382/mat/1?preview&lang=sv");
+  await s.goto("http://127.0.0.1:4397/mat/1?preview&lang=sv");
   await p.bringToFront();
   await p.click('[data-pause="1"]');
   await s.waitForFunction(() => document.body.innerText.includes("strax tillbaka"), null, { timeout: 5000 });
