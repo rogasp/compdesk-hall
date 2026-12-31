@@ -39,7 +39,7 @@ const dirty = () => JSON.stringify(tpl) !== saved;
 const mine = () => !BUILT_IN.includes(from);
 
 // The match that is tried.
-const sides = { first: { name: "Milo Demo", club: "Exempel JK", country: "SWE" }, second: { name: "Jörg Weissmuster", club: "Testbyns Judo", country: "GER" }, category: "U15 -50 kg" };
+const sides = { first: { name: "Milo Demo", club: "Exempel JK", country: "SWE", flag: "se" }, second: { name: "Jörg Weissmuster", club: "Testbyns Judo", country: "GER", flag: "de" }, category: "U15 -50 kg" };
 const fresh = () => ({ first: [0, 0, 0, 0], second: [0, 0, 0, 0], left: 180, held: 0, side: null, golden: false, running: false, lost: false });
 const some = () => ({ ...fresh(), first: [0, 0, 2, 1], second: [0, 1, 0, 1], left: 107 });
 let m = some();
@@ -230,6 +230,7 @@ const NEW = {
   logos: () => ({ type: "logos", x: 250, y: 560, w: 1420, h: 385, every: 8, radius: 16 }),
   ticker: () => ({ type: "ticker", x: 0, y: 20, w: 1920, h: 60, fill: { color: "$dark", opacity: 0.8 }, speed: 110, ...words(plain(w("a.textIn")), 32, "$light") }),
   clock: () => ({ type: "text", x: 810, y: 40, w: 300, h: 120, fill: { color: "$dark", opacity: 0.8 }, radius: 12, ...words("{clock}", 90, "$light", { align: "center" }) }),
+  flag: () => ({ type: "text", x: 880, y: 480, w: 160, h: 90, ...words("{white.flag}", 100, "$light", { align: "center" }) }),
   shido: () => ({ type: "shido", x: 860, y: 500, w: 200, h: 60, who: "white", align: "left" }),
   confetti: () => ({ type: "confetti", x: 0, y: 0, w: 1920, h: 1080, colors: ["$accent", "$light", "$blue"] }),
 };

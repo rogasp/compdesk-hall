@@ -12,7 +12,7 @@ const FILE = "hidden.json";
 const MAX = 500;
 type Person = { last: string; first: string; /** JudoShiai's number, and the competition it holds in. */ index: number; event: string };
 type Saved = { auto: boolean; people: Person[] };
-const eventOf = (i: Info) => `${(i.name ?? "").trim()}\n${(i.date ?? "").trim()}`;
+export const eventOf = (i: Info) => `${(i.name ?? "").trim()}\n${(i.date ?? "").trim()}`;
 const flat = (x: string) => x.trim().normalize("NFC").toLowerCase();
 const sameFull = (a: { last: string; first: string }, b: { last: string; first: string }) => flat(a.last) === flat(b.last) && flat(a.first) === flat(b.first);
 

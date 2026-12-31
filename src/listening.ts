@@ -9,8 +9,10 @@ import path from "node:path";
 import { hostname } from "node:os";
 import { Bound } from "./bound.ts";
 import { Dark, matchDigest } from "./dark.ts";
+import { DarkClasses } from "./darkClasses.ts";
 import { claim, cloudAddress, CloudError } from "./cloud.ts";
 import { FAULTS, type Code } from "./faults.ts";
+import { isFlagChoice, type FlagChoice } from "./flags.ts";
 import { choose, Finder, type Found } from "./find.ts";
 import { myAddresses } from "./hallNet.ts";
 import { FollowCloud, reading, type Chosen, type Reading } from "./followCloud.ts";
@@ -26,7 +28,7 @@ import { Recorder, type Report } from "./report.ts";
 import { readFile, replaceFile, type Pairing } from "./store.ts";
 
 const TICK_MS = 500;
-export type Settings = { judoshiai: string; password: string; timers: Record<string, string> };
+export type Settings = { judoshiai: string; password: string; timers: Record<string, string>; flags: FlagChoice };
 export type Step = { id: "net" | "program" | "timers" | "mat" | "disk" | "internet" | "cloud"; what: string; state: "ok" | "fault" | "not-tested" | "not-used"; code?: Code; mat?: number };
 export type Options = {
   data: string;
@@ -44,6 +46,8 @@ export type Options = {
   find?: boolean;
 };
 const ADDRESS = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+/** A timer may have a port of its own, when one computer has the clocks of several mats. */
+const PORT = /:[1-9]\d{3,4}$/;
 
 const PAIRING = "follow-pairing.json";
 const CHOSEN = "follow-choices.json";
@@ -60,6 +64,7 @@ export class Listening {
   readonly links = new Map<number, TimerLink>();
   readonly dark: Dark;
   readonly hidden: Hidden;
+  readonly darkClasses: DarkClasses;
   /** The last that belonged together, so that a person can be hidden also while JudoShiai is off. */
   private last: (Pick<Snapshot, "classes" | "athletes" | "matches" | "queue" | "info">) | null = null;
   private readonly courses: Courses;
@@ -89,8 +94,11 @@ export class Listening {
     this.core = new Follow(options.children, emptyState(Date.now()));
     this.log = new HallLog(path.join(options.data, "log"));
     this.settings = this.load();
+    this.core.flags = this.settings.flags;
     this.dark = new Dark(options.data);
     this.hidden = new Hidden(options.data);
+    this.darkClasses = new DarkClasses(options.data);
+    this.darkClasses.onChange = () => this.choseDark();
     this.core.hides = this.hidden;
     this.dark.auto = () => this.hidden.auto;
     this.dark.onLog = (mat, mode, by) => this.log.write("dark", mat, { mode, by });
@@ -147,6 +155,7 @@ export class Listening {
     const mats = new MatsNow();
     this.live = this.cloud === null ? null : new LiveSender(() => (this.cloud?.state === "online" ? this.pairing : null), () => (this.other ? [] : mats.read(this.core, Date.now())));
     this.here("HIDE-1", this.hidden.broken);
+    this.here("HIDE-2", this.darkClasses.broken);
     this.finder = new Finder((found) => {
       for (const f of found) if (!this.found.some((x) => same(x, f))) this.log.write("found", f.mat, { program: f.program, address: f.address, version: f.version });
       for (const f of this.found) if (!found.some((x) => same(x, f))) this.log.write("gone", f.mat, { program: f.program, address: f.address });
@@ -195,22 +204,40 @@ export class Listening {
       for (const o of out) if (o.k !== "strip") this.log.write(o.code, o.mat, "error" in next && next.error !== undefined ? { error: next.error } : {}, o.k, o.t);
       if (next.k === "timer" && next.up) this.log.write("connected", next.mat, { format: next.format });
       // Before anything is shown: the first picture of a hidden person's match is already dark.
-      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes") this.darkNow();
+      if (next.k === "label" ? next.label.is === "match" : next.k === "athletes" || next.k === "classes" || next.k === "queue" || next.k === "info") this.darkNow();
       this.waiting.shift();
     }
     this.onChange();
   }
-  private darkNow(): void {
-    for (const mat of Object.keys(this.core.state.boards).map(Number)) {
+  private darkNow(chose = false): void {
+    for (const mat of new Set([...Object.keys(this.core.state.boards).map(Number), ...this.dark.known()])) {
       const on = this.core.loaded(mat);
-      if (on !== null) this.dark.loaded(mat, matchDigest(on.match), on.hidden);
+      if (on === null) {
+        if (!chose) continue;
+        const { klass } = this.dark.of(mat);
+        this.dark.let(mat, !this.hidden.careful, klass !== null && this.darkClasses.darkens([klass], true, Object.values(this.core.state.classes), this.core.state.info) === null);
+        continue;
+      }
+      const { names, cut } = this.core.mayBeIn(mat);
+      const s = this.core.state;
+      const had = this.dark.of(mat);
+      // JudoShiai may be off when the choice is changed: what the match was known as still counts.
+      const all = chose && had.klass !== null && had.match === matchDigest(on.match) ? [...names, had.klass] : names;
+      this.dark.loaded(mat, matchDigest(on.match), on.hidden, this.darkClasses.darkens(all, cut, Object.values(s.classes), s.info), !cut, chose);
     }
+  }
+  /** The organiser chose which categories are dark. It holds at once, also for the match that is on. */
+  private choseDark(): void {
+    this.log.write("dark-classes", 0, { count: this.darkClasses.count });
+    this.here("HIDE-2", this.darkClasses.broken);
+    this.darkNow(true);
+    this.onChange();
   }
   /** The organiser hid or showed somebody. It holds here at once, and in CompDesk as soon as it is reached. */
   private hid(): void {
     this.log.write("hide", 0, { count: this.hidden.count });
     this.here("HIDE-1", this.hidden.broken);
-    this.darkNow();
+    this.darkNow(true);
     this.send();
     this.onChange();
   }
@@ -373,7 +400,7 @@ export class Listening {
     } catch {
       // None yet.
     }
-    return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {} };
+    return { judoshiai: had.judoshiai ?? "", password: this.options.password ?? had.password ?? "", timers: had.timers ?? {}, flags: isFlagChoice(had.flags) ? had.flags : "auto" };
   }
   /** Null = saved; otherwise what to tell the person. */
   /** Null = saved, else a code the page has words for. */
@@ -382,12 +409,22 @@ export class Listening {
     const byMat: Record<string, string> = {};
     for (const one of timers.split(",").map((x) => x.trim()).filter((x) => x !== "")) {
       const [mat = "", address = ""] = one.split("=").map((x) => x.trim());
-      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address)) return "bad-timers";
+      if (!/^[1-9]\d?$/.test(mat) || !ADDRESS.test(address.replace(PORT, ""))) return "bad-timers";
       byMat[mat] = address;
     }
     Object.assign(this.settings, { judoshiai, timers: byMat, ...(password === null ? {} : { password }) });
     if (this.program !== null) this.program.password = this.settings.password;
     this.connect();
+    return this.keepSettings();
+  }
+  /** The flags on the strip. */
+  chooseFlags(flags: FlagChoice): string | null {
+    this.settings.flags = flags;
+    this.core.flags = flags;
+    this.onChange();
+    return this.keepSettings();
+  }
+  private keepSettings(): string | null {
     try {
       fs.mkdirSync(this.options.data, { recursive: true, mode: 0o700 });
       fs.writeFileSync(this.settingsFile, JSON.stringify(this.settings), { mode: 0o600 });

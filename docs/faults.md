@@ -26,6 +26,7 @@ The status page, the check of the hall and the log use these codes. Made from `s
 | STRIP-1 | The stream pages could not start: another program on this computer uses their port. | Close the other program, or start this one with another --strip-port. |
 | DISK-1 | This computer cannot save files for the program. | Free some space on the disk, and see that the program may write in its data folder. |
 | HIDE-1 | The list of hidden persons cannot be read. Nobody's name is shown until you have looked at it. | Open Hide a person on this page and make the list again. |
+| HIDE-2 | The choice of dark categories cannot be read. The picture is dark in every match until you have chosen again. | Open Stream on this page and choose the categories again. |
 | NET-2 | There is no internet here. | The stream strip works without it. |
 | CLOUD-2 | The pairing with CompDesk has ended. | Make a new pairing code for the competition in CompDesk and type it on this page. The stream strip works without it. |
 | CLOUD-3 | The competition in CompDesk is not set to follow JudoShiai. | Turn it on in CompDesk. We go on by ourselves within a minute. The stream strip works without it. |

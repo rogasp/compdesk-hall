@@ -19,7 +19,7 @@ const ok = (what, yes) => {
   console.log(`${yes ? "ok " : "BAD"} ${what}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const people = { category: "Trial A8", first: { name: "Örjan Åberg-Provnamnsson den långe", club: "Testbyns Judo", country: "SWE" }, second: { name: "Ada", club: "Exempel JK", country: "SWE" } };
+const people = { category: "Trial A8", first: { name: "Örjan Åberg-Provnamnsson den långe", club: "Testbyns Judo", country: "SWE", flag: "se" }, second: { name: "Ada", club: "Exempel JK", country: "JPN", flag: "jp" } };
 const live = (more = {}) => ({ phase: "live", ...people, points: { first: [0, 1, 2, 2], second: [0, 0, 1, 1] }, yuko: true, clock: 107, running: true, golden: false, hold: null, ...more });
 const VIEWS = {
   live: live(), hold: live({ hold: { seconds: 7, side: 2 } }), next: { phase: "next", ...people }, rest: { phase: "rest", ...people, side: 1, clock: 290 },
@@ -65,6 +65,10 @@ for (const id of ["standard", "gala", "corner", "club", "tv"]) {
     ok(`${id}: all texts are there, fit, and stand where they should ${JSON.stringify(seen)}`, seen.empty === 0 && seen.out === 0 && seen.off === 0);
   }
   view = VIEWS.live;
+  strip.update();
+  await sleep(300);
+  const flags = await page.evaluate(() => [...document.querySelectorAll(".flag, .st-flag")].map((e) => [e.src.split("/").pop(), e.naturalWidth > 0, Math.round((e.offsetWidth / e.offsetHeight) * 10) / 10]));
+  ok(`${id}: both flags, 4:3 ${JSON.stringify(flags)}`, flags.length === 2 && flags.map((f) => f[0]).join() === "se.svg,jp.svg" && flags.every((f) => f[1] && Math.abs(f[2] - 1.33) < 0.15));
   looks.pause(1, true);
   await sleep(900);
   await page.screenshot({ path: `${out}${id}-pause.png` });
@@ -128,9 +132,9 @@ ok("and it is fetched again", true);
 faults.length = 0;
 
 // The page where they are made.
-const main = spawn(process.execPath, ["src/followMain.ts", "--data", path.join(tmp, "page")], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
+const main = spawn(process.execPath, ["src/followMain.ts", "--data", path.join(tmp, "page"), "--status-port", "4396", "--strip-port", "4397"], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
 try {
-  const at = "http://127.0.0.1:4380";
+  const at = "http://127.0.0.1:4396";
   for (let i = 0; i < 50 && !(await fetch(`${at}/look`).then((r) => r.ok, () => false)); i++) await sleep(200);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE", acceptDownloads: true });
   const p = await context.newPage();
@@ -161,7 +165,7 @@ try {
   const jpg = await p.screenshot({ type: "jpeg" });
   await p.setInputFiles("#picture-file", [{ name: "a.png", mimeType: "image/png", buffer: png }, { name: "b.jpg", mimeType: "image/jpeg", buffer: jpg }]);
   await p.waitForSelector(".im span:nth-child(2)");
-  ok("two pictures in a slideshow", (await p.locator(".wrap .st-o img").count()) === 2);
+  ok("two pictures in a slideshow", (await p.locator(".wrap .st-o img:not(.st-flag)").count()) === 2);
   await sleep(600);
   await p.screenshot({ path: `${out}page-object.png` });
   await p.setInputFiles("#sponsor-file", [{ name: "a.jpg", mimeType: "image/jpeg", buffer: jpg }, { name: "b.png", mimeType: "image/png", buffer: png }]);
@@ -171,7 +175,7 @@ try {
   ok("the logos are in the scene for no matches", (await p.locator(".wrap .st-logo img").count()) === 2);
   await p.screenshot({ path: `${out}page-idle.png` });
   await p.click('[data-scene="pause"]');
-  ok("and in the pause", (await p.locator(".wrap .st-o img").count()) === 2);
+  ok("and in the pause", (await p.locator(".wrap .st-o img:not(.st-flag)").count()) === 2);
   await p.click('[data-unlogo="1"]');
   ok("one is taken away", (await p.locator("#sponsors span").count()) === 1);
   await p.fill("#name", "Vår gala");
@@ -182,7 +186,7 @@ try {
   await sleep(500);
   const s = await context.newPage();
   watch(s);
-  await s.goto("http://127.0.0.1:4382/mat/1?preview&lang=sv");
+  await s.goto("http://127.0.0.1:4397/mat/1?preview&lang=sv");
   await p.bringToFront();
   await p.click('[data-pause="1"]');
   await s.waitForFunction(() => document.body.innerText.includes("strax tillbaka"), null, { timeout: 5000 });

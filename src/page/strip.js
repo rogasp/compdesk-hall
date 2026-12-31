@@ -22,6 +22,15 @@ const el = (spec, ...children) => {
   e.append(...children.filter((c) => c !== null));
   return e;
 };
+/** A flag, always 4:3, before what stands after it. Without one there is no gap. */
+const flag = (s) => {
+  if (!s.flag) return null;
+  const i = document.createElement("img");
+  i.className = "flag";
+  i.src = `/flag/${s.flag}.svg`;
+  i.alt = "";
+  return i;
+};
 const set = (e, text) => {
   if (e.textContent !== text) e.textContent = text;
 };
@@ -41,7 +50,7 @@ function strip(v, live) {
     const cells = ["ippon", "waza-ari", ...(v.yuko ? ["yuko"] : [])].map((k, i) => ({ i, value: el("b.d", "0"), k }));
     parts[key] = { cells, cards: el("div.cards") };
     parts[key].box = el(`div.half.${colour}`,
-      el("div.who", el("span.name.d.cut", nameOf(v[key], colour)), v[key].club ? el("span.club.cut", v[key].club) : null),
+      el("div.who", el("span.name.d.cut", flag(v[key]), nameOf(v[key], colour)), v[key].club ? el("span.club.cut", v[key].club) : null),
       ...(live ? [parts[key].cards, el("div.cells", ...cells.map((c) => el("div.cell", el("small", c.k[0].toUpperCase()), c.value)))] : []));
     return parts[key].box;
   };
@@ -64,7 +73,7 @@ function strip(v, live) {
 /** The next match, or one that waits for an athlete's rest time. */
 function next(v) {
   const tag = el("span.tag", `${W.next} · ${W.mat} ${mat}`);
-  const card = (s, colour) => el(`div.card.${colour}`, el("span.n.d", nameOf(s, colour)), s.club ? el("span.c", s.club) : null);
+  const card = (s, colour) => el(`div.card.${colour}`, flag(s), el("span.n.d", nameOf(s, colour)), s.club ? el("span.c", s.club) : null);
   show(el("div.next", tag, el("span.cat.d", v.category), el("div.pair", card(v.first, "white"), card(v.second, "blue"))));
   if (v.phase !== "rest") return;
   const who = v.side === 1 ? nameOf(v.first, "white") : nameOf(v.second, "blue");
@@ -83,7 +92,7 @@ function win(v) {
   const colour = v.side === 1 ? "white" : "blue";
   show(el(v.side === 1 ? "div.win" : "div.win.b", el("i.b1"), el("i.b2"), el("i.r1"), el("i.r2"), ...confetti,
     el("div.mid", el("div.box", el(how.length > 14 ? "span.how.d.long" : "span.how.d", how),
-      el("div.line", el("span.n.d", nameOf(v.winner, colour)), v.winner.name || v.winner.hidden ? el("span.chip", W[colour]) : null),
+      el("div.line", flag(v.winner), el("span.n.d", nameOf(v.winner, colour)), v.winner.name || v.winner.hidden ? el("span.chip", W[colour]) : null),
       el("span.won", [W.winner, v.winner.club].filter(Boolean).join(" · "))))));
 }
 

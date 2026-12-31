@@ -11,7 +11,7 @@ import type { Code } from "./faults.ts";
 export const KEEP_DAYS = 14;
 const DAY_BYTES = 5 * 1024 * 1024;
 
-export type Event = "start" | "stop" | "found" | "gone" | "connected" | "draw" | "result" | "corrected" | "check" | "report" | "cloud-not-paired" | "cloud-starting" | "cloud-online" | "cloud-offline" | "cloud-ended" | "cloud-not-following" | "log-full" | "look" | "stuck" | "stream" | "dark" | "hide";
+export type Event = "start" | "stop" | "found" | "gone" | "connected" | "draw" | "result" | "corrected" | "check" | "report" | "cloud-not-paired" | "cloud-starting" | "cloud-online" | "cloud-offline" | "cloud-ended" | "cloud-not-following" | "log-full" | "look" | "stuck" | "stream" | "dark" | "dark-classes" | "hide";
 const FORMS = {
   address: /^\d{1,3}(\.\d{1,3}){3}$/,
   version: /^[\d.]{1,12}$/,
@@ -19,7 +19,7 @@ const FORMS = {
   program: /^(JudoShiai|JudoTimer)$/,
   match: /^\d{1,9}#\d{1,5}$/,
   winner: /^(first|second)$/,
-  mode: /^(match|until|person|show)$/,
+  mode: /^(match|until|person|class|show|undo)$/,
   by: /^(computer|phone|itself)$/,
 } as const;
 export type Facts = { [K in keyof typeof FORMS]?: string } & { count?: number; format?: number };

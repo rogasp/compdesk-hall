@@ -4,6 +4,7 @@ import { NOBODY } from "./follow.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 import { FAULTS } from "./faults.ts";
+import { flagOf, isFlagChoice, sendFlag } from "./flags.ts";
 import { door, type Door } from "./door.ts";
 import { Guide } from "./guide.ts";
 import type { Listening, Step } from "./listening.ts";
@@ -42,7 +43,9 @@ export function followStatusOf(hall: Listening, strip: StripInfo, t = Date.now()
     name: s.info.name ?? "",
     // On the deaf ones it does not go dark by itself: we do not hear what their timers load.
     hiding: { auto: hall.hidden.auto, count: hall.hidden.count, deaf: core.mats.filter((m) => s.boards[m]?.link !== "up" || core.faults.some((f) => f.mat === m)) },
-    strip: { port: strip.port, addresses: strip.addresses },
+    /** The categories in JudoShiai, by age group, and which are dark in the stream. */
+    darkClasses: { broken: hall.darkClasses.broken, groups: hall.darkClasses.list(Object.values(s.classes), s.info) },
+    strip: { port: strip.port, addresses: strip.addresses, flags: hall.settings.flags },
     settings: { judoshiai: hall.settings.judoshiai, hasPassword: hall.settings.password !== "", timers: hall.settings.timers },
   };
 }
@@ -52,10 +55,10 @@ export type FollowStatus = ReturnType<typeof followStatusOf>;
 const html = (cloud: boolean, script: string, ...styles: string[]) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CompDesk</title>${["guide.css", ...styles].map((s) => `<link rel="stylesheet" href="/${s}">`).join("")}<body${cloud ? " data-cloud" : ""}><nav id="menu"></nav><main id="view"></main><script type="module" src="/shell.js"></script><script type="module" src="/${script}"></script></body></html>`;
 /** One script for each choice in the menu. The live page is there only with CompDesk, and the look has its own head. */
 const PAGES: Record<string, string> = { "/today": "today.js", "/people": "people.js", "/stream": "stream.js", "/help": "help.js" };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'";
 const PAGE_HEAD = { "referrer-policy": "no-referrer", "content-security-policy": CSP };
 /** The club's own pictures are in the template itself. */
-const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": `${CSP}; img-src 'self' data:` };
+const LOOK_HEAD = { ...PAGE_HEAD, "content-security-policy": CSP.replace("img-src 'self'", "img-src 'self' data:") };
 const PAGE_FILES = { ...files("shell.js", "today.js", "stream.js", "people.js", "help.js", "hint.js", "hintTexts.js", "guide.js", "common.js", "guideTexts.js", "lookTexts.js", "guide.css", "look.js", "look.css", "stage.js", "stage.css", "template.js", "templates.js", "words.js", "hall.svg"), ...PAGE_FONTS, ...TEMPLATE_FONTS };
 /** The whole body, or nothing when it is too long. Put together before it is read: a letter can be cut between two parts. */
 function read(req: http.IncomingMessage, then: (body: string) => void, max = 4000): void {
@@ -117,10 +120,10 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       const id = hidden.which(a, info);
       if (id >= 0) seen.add(id);
       const { index, last, first, club, country, born, category } = a;
-      return { index, id: id < 0 ? null : id, last, first, club, country, born, category, as: hidden.isHidden(a, info) ? null : Object.values(shownName(a, isChild(born, year, core.childAge), core.children)).filter(Boolean).join(" ") };
+      return { index, id: id < 0 ? null : id, last, first, club, country, flag: flagOf(country), born, category, as: hidden.isHidden(a, info) ? null : Object.values(shownName(a, isChild(born, year, core.childAge), core.children)).filter(Boolean).join(" ") };
     });
     // Hidden, but not in the list now: JudoShiai is off, or it is another competition. They can be shown again all the same.
-    const away = hidden.list.flatMap((p, id) => (seen.has(id) ? [] : [{ index: null, id, last: p.last, first: p.first, club: "", country: "", born: 0, category: "", as: null }]));
+    const away = hidden.list.flatMap((p, id) => (seen.has(id) ? [] : [{ index: null, id, last: p.last, first: p.first, club: "", country: "", flag: "", born: 0, category: "", as: null }]));
     const list = { rows: [...rows, ...away], kept: hidden.list };
     const version = crypto.createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0, 16);
     return { version, broken: hidden.broken, told: hall.told, athletes: all.length, ...(version === had ? {} : list) };
@@ -129,8 +132,16 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
     "/dark": (x) => {
       const mat = Number(x["mat"]);
       if (x["way"] === "match" || x["way"] === "until") return hall.dark.darken(mat, x["way"], "computer");
-      return x["way"] === "show" ? hall.dark.show(mat, typeof x["sure"] === "string" ? x["sure"] : null, "computer") : "choice";
+      return x["way"] === "show" ? hall.dark.show(mat, "computer") : "choice";
     },
+    "/dark/classes": (x) => {
+      const { classes, info } = hall.core.state;
+      const [all, on] = [Object.values(classes), x["on"] === true];
+      const done = typeof x["group"] === "string" ? hall.darkClasses.setGroup(x["group"], on, all, info) : hall.darkClasses.setClass(String(x["name"]), on, all, info);
+      return done ? null : "choice";
+    },
+    "/flags": (x) => (isFlagChoice(x["show"]) ? hall.chooseFlags(x["show"]) : "choice"),
+    "/dark/anew": () => (hall.darkClasses.startAnew(), null),
     "/hide/add": (x) => {
       const a = hall.core.state.athletes[String(x["index"])];
       // The number may be another person's by now.
@@ -200,6 +211,7 @@ export function followStatusServer(hall: Listening, strip: () => StripInfo, guar
       }
       if (url === "/people.json") return send(res, 200, "application/json", JSON.stringify(peopleNow(new URLSearchParams((req.url ?? "").split("?")[1]).get("had") ?? "")));
       if (url === "/faults.json") return send(res, 200, "application/json", JSON.stringify(FAULTS));
+      if (sendFlag(res, url, { "x-content-type-options": "nosniff" })) return;
       if (sendFile(res, PAGE_FILES, url, { "cache-control": "no-store", "x-content-type-options": "nosniff" })) return;
       if (looks !== null) {
         if (url === "/look") return send(res, 200, "text/html; charset=utf-8", html(guide !== null, "look.js", "stage.css", "look.css"), LOOK_HEAD);

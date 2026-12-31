@@ -115,7 +115,7 @@ test("the strip's address gives only the templates that a mat has", async (t) =>
   assert.equal(res.status, 200);
   assert.equal(clean(await res.json()).format, builtIn("tv").format);
   for (const p of ["/look", "/looks.json", "/look/file.json", "/look.js", "/look/save"]) assert.equal((await fetch(at + p)).status, 404, p);
-  assert.match((await fetch(`${at}/mat/1`)).headers.get("content-security-policy") ?? "", /img-src data:/);
+  assert.match((await fetch(`${at}/mat/1`)).headers.get("content-security-policy") ?? "", /img-src 'self' data:/);
 });
 
 test("the logos are kept once, and an older template gets the scene for no matches", (t) => {

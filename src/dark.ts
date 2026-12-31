@@ -20,12 +20,15 @@ type Mat = {
   match: string;
   /** A hidden person is in the match that is on the mat. */
   person: boolean;
-  /** The match for which somebody has said yes to show it all the same. */
-  shown: string | null;
+  /** The category it is dark for: the organiser has chosen to darken it. */
+  klass: string | null;
+  /** It was read from JudoShiai's lists, not from the timer's short text. */
+  certain: boolean;
 };
-export type DarkNow = { is: Way | "person" | null; person: boolean; match: string };
-/** Null = done. "person": a hidden person is on the mat, so it must be asked once more. */
-export type Said = null | "person" | "disk" | "choice";
+/** `is`: the reason that counts most: a category goes before a person, and a person before what is done by hand. `way`: darkened by hand, the only one that a button takes away. */
+export type DarkNow = { is: Way | "person" | "class" | null; way: Way | null; klass: string | null; match: string };
+/** Null = done. */
+export type Said = null | "disk" | "choice";
 
 export const matchDigest = (parts: readonly string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
 
@@ -37,7 +40,8 @@ export class Dark {
   /** The organiser can turn it off: dark by itself when a hidden person is on the mat. */
   auto: () => boolean = () => true;
   onChange: () => void = () => {};
-  onLog: (mat: number, mode: Way | "person" | "show", by: By) => void = () => {};
+  /** "undo": no longer dark by hand, but still for a person or a category. */
+  onLog: (mat: number, mode: Way | "person" | "class" | "show" | "undo", by: By) => void = () => {};
   onDisk: () => void = () => {};
 
   constructor(data: string) {
@@ -51,33 +55,37 @@ export class Dark {
       this.unsure = true;
     }
     for (const [m, x] of Object.entries(had))
-      if (/^[1-9]\d?$/.test(m)) this.mats.set(Number(m), { now: String(x.now ?? ""), way: x.way === "match" || x.way === "until" ? x.way : null, match: String(x.match ?? ""), person: x.person === true, shown: typeof x.shown === "string" ? x.shown : null });
+      if (/^[1-9]\d?$/.test(m)) this.mats.set(Number(m), { now: String(x.now ?? ""), way: x.way === "match" || x.way === "until" ? x.way : null, match: String(x.match ?? ""), person: x.person === true, klass: typeof x.klass === "string" ? x.klass : null, certain: x.certain !== false });
   }
 
   private at(mat: number): Mat {
     let x = this.mats.get(mat);
-    if (x === undefined) this.mats.set(mat, (x = { now: "", way: this.unsure ? "until" : null, match: "", person: false, shown: null }));
+    if (x === undefined) this.mats.set(mat, (x = { now: "", way: this.unsure ? "until" : null, match: "", person: false, klass: null, certain: true }));
     return x;
   }
-  /** Not only when it is dark now: also when it was chosen to show the picture. */
-  private onMat = (x: Mat) => x.person && this.auto();
   of(mat: number): DarkNow {
     const x = this.mats.get(mat);
-    if (x === undefined) return { is: this.unsure ? "until" : null, person: false, match: "" };
-    const person = this.onMat(x);
-    return { is: x.way ?? (person && x.shown !== x.now ? "person" : null), person, match: x.now };
+    if (x === undefined) return { is: this.unsure ? "until" : null, way: this.unsure ? "until" : null, klass: null, match: "" };
+    return { is: x.klass !== null ? "class" : x.person && this.auto() ? "person" : x.way, way: x.way, klass: x.klass, match: x.now };
   }
+  known = (): number[] => [...this.mats.keys()];
   is = (mat: number): boolean => this.of(mat).is !== null;
 
-  /** What the timer has loaded. Called only with a match that has two names: anything else changes nothing. */
-  loaded(mat: number, match: string, person: boolean): void {
+  /**
+   * What the timer has loaded. Called only with a match that has two names: anything else changes nothing.
+   * A category that is known to be dark stays so for that match, whatever is lost or opened meanwhile;
+   * `chose`: only the organiser's new choice takes it away.
+   */
+  loaded(mat: number, match: string, person: boolean, read: string | null = null, certain = true, chose = false): void {
     const had = this.mats.get(mat);
-    if (had?.now === match && had.person === person) return;
+    const stays = had?.now === match && had.klass !== null && !chose && (had.certain ? read === null || !certain : read === null && !certain);
+    const klass = stays ? had.klass : read;
+    const sure = stays ? had.certain : certain;
+    if (had?.now === match && had.person === person && had.klass === klass && had.certain === sure) return;
     const x = this.at(mat);
     const before = this.of(mat).is;
     if (x.now !== match) {
       x.now = match;
-      x.shown = null;
       if (x.way === "match") {
         // Darkened before any match was known: this is the one it was for.
         if (x.match === "") x.match = match;
@@ -85,10 +93,18 @@ export class Dark {
       }
     }
     x.person = person;
+    x.klass = klass;
+    x.certain = sure;
     this.save();
     const is = this.of(mat).is;
     if (is !== before) this.onLog(mat, is ?? "show", "itself");
     this.onChange();
+  }
+  /** Nothing can be read from the mat now, and the organiser has taken away what it was dark for. */
+  let(mat: number, person: boolean, klass: boolean): void {
+    const x = this.mats.get(mat);
+    if (x === undefined || !((person && x.person) || (klass && x.klass !== null))) return;
+    this.loaded(mat, x.now, x.person && !person, klass ? null : x.klass, x.certain, true);
   }
   darken(mat: number, way: Way, by: By): Said {
     if (!Number.isInteger(mat) || mat < 1 || mat > MAX_MATS) return "choice";
@@ -97,17 +113,14 @@ export class Dark {
     x.match = way === "match" ? x.now : "";
     return this.said(mat, way, by);
   }
-  /** `sure`: the match for which the person answered yes. Another may have been loaded meanwhile. */
-  show(mat: number, sure: string | null, by: By): Said {
+  /** Takes away what was darkened by hand, and nothing else: a hidden person and a dark category are changed where they were chosen. */
+  show(mat: number, by: By): Said {
     if (!Number.isInteger(mat) || mat < 1 || mat > MAX_MATS) return "choice";
-    const x = this.at(mat);
-    if (this.onMat(x) && x.shown !== x.now && sure !== x.now) return "person";
-    x.way = null;
-    x.shown = x.now;
-    return this.said(mat, "show", by);
+    this.at(mat).way = null;
+    return this.said(mat, this.is(mat) ? "undo" : "show", by);
   }
 
-  private said(mat: number, mode: Way | "show", by: By): Said {
+  private said(mat: number, mode: Way | "show" | "undo", by: By): Said {
     const kept = this.save();
     this.onLog(mat, mode, by);
     this.onChange();

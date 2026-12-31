@@ -13,7 +13,7 @@ Open <http://localhost:4380> on the same computer. One menu has everything:
 | ------------------------- | ------------------------------------------------------------------------------- |
 | **Today** (`/today`)      | Does everything work now? Darken a mat                                            |
 | **Participants** (`/people`) | Everyone in JudoShiai, with search, choices and sorting. How each is shown, and whom to hide |
-| **Stream** (`/stream`)    | The addresses for OBS, the strip's look, and dark by itself for a hidden person    |
+| **Stream** (`/stream`)    | The addresses for OBS, the strip's look, and dark by itself for a hidden person or whole categories |
 | **Live page** (`/live`)   | What the audience sees; open and close. Only with `--cloud`: the guide is here     |
 | **Help** (`/help`)        | Check the hall, error report, connections, language and settings                  |
 
@@ -134,7 +134,17 @@ above the camera in OBS.
   again at once with the same colours, it stays dark until you show it.
 - It is kept in `dark.json`, so it stays dark when the signal is lost, when this program stops, and
   when it starts again. If the file cannot be read, every mat is dark until you show it.
-- To show the picture while a hidden person is on the mat takes an extra yes, for that match only.
+- **Whole categories** (**Stream**): choose an age group, or single categories in it. The picture is dark
+  from when a match in it is loaded until a match in another category is. JudoShiai's names are free
+  text: what has U and a number in it is that age group (two ages are in both), the others are put together by what stands
+  before the weight. The choice is kept in `dark-classes.json`, and stays until you change it. When it
+  is not certain which category a match is in, one that could be dark counts as dark: the timer has
+  room for only the start of the name. What is known to be dark stays so for that match when JudoShiai
+  is lost or another competition is opened. If the file
+  cannot be read, every match is dark (HIDE-2).
+- "Show the picture again" takes away only what was darkened by hand. A dark category is shown by
+  unticking it, and a hidden person's match by showing the person again. Both hold at once. A dark
+  category goes before everything else: the page then says only that.
 
 This is a help, not full protection, and the organiser is responsible. The screens in the hall,
 JudoShiai's lists and the sound are not changed. If the strip is taken away in OBS, or OBS is started
@@ -170,6 +180,10 @@ What the timer does not tell, and what is done instead:
 | Everyone (UDP 1900)       | Asks each third second who is there, as the programs themselves do                |
 | JudoShiai (TCP 8088)      | Four fixed questions that only read, and the next matches of each mat. One at a time |
 | Each JudoTimer (TCP 2312) | One connection, as a second display. Nothing is ever sent                         |
+
+A program that runs the clocks of several mats on one computer has a port of its
+own for each mat after the first, and says so when it says hello. Such a timer
+is written with its port under Settings: `2=192.168.1.31:2313`.
 
 It does not take JudoShiai's own port, does not say that it is a JudoShiai, and
 never opens the competition file: **a result can be lost when another program holds

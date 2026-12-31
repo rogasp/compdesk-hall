@@ -55,7 +55,7 @@ function row(p) {
   const name = esc(`${p.first} ${p.last}`.trim());
   const button = p.id !== null ? `<button type="button" class="b" id="show-${p.id}-${p.index ?? "x"}" data-show="${p.id}" aria-label="${t("hide.show")}: ${name}">${t("hide.show")}</button>`
     : `<button type="button" class="b" id="add-${p.index}" data-add="${p.index}" aria-label="${t("hide.add")}: ${name}">${t("hide.add")}</button>`;
-  return `<tr${p.id === null ? "" : ' class="is-hidden"'}>${COLUMNS.map((k) => `<td data-l="${t(`people.${k}`)}">${esc(value(p, k)) || "–"}</td>`).join("")}<td data-l="${t("people.as")}"><b>${as}</b></td><td class="do">${button}</td></tr>`;
+  return `<tr${p.id === null ? "" : ' class="is-hidden"'}>${COLUMNS.map((k) => `<td data-l="${t(`people.${k}`)}">${k === "country" && p.flag ? `<span class="with-flag"><img class="flag" src="/flag/${p.flag}.svg" alt="">${esc(value(p, k))}</span>` : esc(value(p, k)) || "–"}</td>`).join("")}<td data-l="${t("people.as")}"><b>${as}</b></td><td class="do">${button}</td></tr>`;
 }
 function table() {
   if (d === null) return;

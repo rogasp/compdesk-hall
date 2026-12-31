@@ -10,6 +10,9 @@
 .st-o .st-line { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; padding-block: .35em; margin-block: -.35em; }
 .st-o .st-cap { font: 600 11px/1.5 Inter, system-ui, sans-serif; opacity: .75; }
 .st-o img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .7s, transform .7s; }
+/* The flag of a name: as high as a capital, never round, and with its own gap, so that none is left without it. */
+.st-o .st-line .st-flag { position: static; width: auto; height: .74em; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6% / 8%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); margin-inline: 1px; vertical-align: -.03em; transition: none; }
+.st-o .st-line .st-before { margin-inline-end: .3em; }
 .st-o .st-logos { position: absolute; inset: 0; transition: opacity .7s; }
 .st-o .st-logo { position: absolute; background: #fff; overflow: hidden; }
 .st-o .st-logo img { inset: 9% 7%; width: 86%; height: 82%; }

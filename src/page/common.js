@@ -36,22 +36,23 @@ export const ICON = {
 };
 export const check = (icon, title, right = "", under = "") => `<div class="check is-${icon}">${ICON[icon]()}<b>${title}</b><span class="s m right">${right}</span>${under === "" ? "" : `<span class="s m under">${under}</span>`}</div>`;
 
-/** One mat's picture in the stream: how it is, and what can be done about it. */
+/**
+ * One mat's picture in the stream: how it is, and what can be done about it. The button takes away only what
+ * was darkened by hand. A hidden person and a dark category are changed where they were chosen.
+ */
 export function darkRow({ mat, dark }, hint = "") {
-  const b = (way, text, main = false) => `<button type="button" class="b${main ? " dark" : ""}" id="dark-${way}-${mat}" data-dark="${way}" data-mat="${mat}" data-match="${esc(dark.match)}" data-person="${dark.person}">${text}</button>`;
-  return dark.is === null
-    ? `<div class="stack"><div class="with-q"><span class="s m">${t("dark.on")}</span>${hint}</div><div class="row">${b("match", t("dark.match"), true)}${b("until", t("dark.until"))}</div></div>`
-    : `<div class="stack"><b class="s">${t(`dark.is.${dark.is}`)}</b><div class="row">${b("show", t("dark.show"), true)}</div></div>`;
+  const b = (way, text, main = false) => `<button type="button" class="b${main ? " dark" : ""}" id="dark-${way}-${mat}" data-dark="${way}" data-mat="${mat}">${text}</button>`;
+  const chosen = dark.is === "person" || dark.is === "class";
+  const why = chosen ? `<b class="s">${t(`dark.is.${dark.is}`, { name: dark.klass ?? "" })}</b><span class="s m">${t(`dark.how.${dark.is}`)} <a href="${dark.is === "person" ? "/people" : "/stream#classes"}">${t(dark.is === "person" ? "menu.people" : "dc.h")}</a></span>` : "";
+  // With the category dark nothing else matters.
+  const hand = dark.is === "class" ? "" : dark.way === null
+    ? `${chosen ? "" : `<div class="with-q"><span class="s m">${t("dark.on")}</span>${hint}</div>`}<div class="row">${b("match", t("dark.match"), !chosen)}${b("until", t("dark.until"))}</div>`
+    : `<b class="s">${t(`dark.${chosen ? "too" : "is"}.${dark.way}`)}</b><div class="row">${b("show", t(chosen ? "dark.undo" : "dark.show"), !chosen)}</div>`;
+  return `<div class="stack">${why}${hand}</div>`;
 }
-/** Null = done. A hidden person on the mat is asked about once more, for just that match. */
+/** Null = done. */
 export async function pressDark(button, send) {
-  const { dark: way, mat, match, person } = button.dataset;
-  let sure;
-  if (way === "show" && person === "true") {
-    if (!(await ask(t("dark.sure"), t("dark.surep"), t("dark.show"), true))) return null;
-    sure = match;
-  }
-  const said = await send({ mat: Number(mat), way, ...(sure === undefined ? {} : { sure }) });
+  const said = await send({ mat: Number(button.dataset.mat), way: button.dataset.dark });
   return said === null ? null : t(`dark.e.${said}`);
 }
 export const sendDark = (x, to = "/dark") =>

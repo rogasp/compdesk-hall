@@ -33,6 +33,14 @@ A text can hold fields in braces, and they are filled in while the match goes on
 When the timer is not heard, score, shido and osaekomi are empty and `{clock}` says "In progress".
 This holds for every template: none can show an old score.
 
+## Flags
+
+`{white.flag}`, `{blue.flag}` and `{winner.flag}` are fields too, so a flag stands before a name, or alone
+in a text that can be moved and made larger. Without a flag nothing is left in its place. The
+templates that come with the program have them; one the club has saved is not changed until the field
+is added. **Stream** says when flags are shown: when the competition has more than one country (as it
+comes), always, or never. A hidden person has none, and nor has a country we do not know the code of.
+
 ## No matches
 
 When a mat has no match the stream says so by itself, also on a mat without a chosen template.

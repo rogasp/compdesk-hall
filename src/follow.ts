@@ -4,6 +4,7 @@
  * here decides or changes anything. No network and no clock of its own: everything comes in through
  * `take`, with its time, so that the traffic of an error report can be played again (R7.13).
  */
+import { flagOf, type FlagChoice } from "./flags.ts";
 import type { Code } from "./faults.ts";
 import { FAULTS } from "./faults.ts";
 import type { Found } from "./find.ts";
@@ -88,7 +89,7 @@ export const NOBODY = 1;
 /** Why a mat has nothing on: it has not begun, it has none right now, or all matches everywhere are done. */
 export type Idle = { why: "soon"; category: string } | { why: "now"; going: number[] } | { why: "done" };
 /** `hidden`: the organiser has chosen not to show who it is. */
-export type Side = { name: string | null; club: string; country: string; hidden?: true };
+export type Side = { name: string | null; club: string; country: string; /** The picture's name. Missing: no flag is shown. */ flag?: string; hidden?: true };
 export type StripView =
   | { phase: "none" }
   | { phase: "lost" | "next"; category: string; first: Side; second: Side }
@@ -138,6 +139,8 @@ function methodOf(b: Board, side: 1 | 2): Method {
 }
 
 export class Follow {
+  /** When a flag is shown beside a name on the strip. */
+  flags: FlagChoice = "auto";
   readonly state: State;
   /** The organiser can change both during the day. */
   children: Children;
@@ -330,6 +333,33 @@ export class Follow {
     return { match: [m.category, ...who.flatMap((p) => [p.last, p.first])], hidden: who.some((p) => this.hidden(p, this.known(p))) };
   }
 
+  /** Every category the match on the mat can be in. `cut`: no list has it, only the timer's own short text. */
+  mayBeIn(mat: number): { names: string[]; cut: boolean } {
+    const m = this.state.boards[mat]?.match;
+    if (m == null) return { names: [], cut: true };
+    const text = m.category.replace(/\uFFFD+$/, "");
+    const fitting = (names: readonly string[]) => [...new Set(names)].filter((n) => n.startsWith(text));
+    const queued = (this.state.queue[mat] ?? []).filter((q) => sameName(m.first, q.first) && sameName(m.second, q.second));
+    for (const names of [queued.map((q) => q.category), [m.first, m.second].flatMap((p) => this.known(p)).map((a) => a.category), Object.values(this.state.classes).map((c) => c.name)]) {
+      const fit = fitting(names);
+      if (fit.length > 0) return { names: fit, cut: false };
+    }
+    return { names: [text], cut: true };
+  }
+
+  /** With one country the same flag would stand on every line. */
+  get showsFlags(): boolean {
+    if (this.flags !== "auto") return this.flags === "always";
+    let first = "";
+    for (const a of Object.values(this.state.athletes)) {
+      const flag = flagOf(a.country);
+      if (flag === "" || flag === first) continue;
+      if (first !== "") return true;
+      first = flag;
+    }
+    return false;
+  }
+
   private side(p: Named, t: number): Side {
     const known = this.known(p);
     if (this.hidden(p, known) || (this.hides.careful && known.length === 0)) return { name: null, club: "", country: "", hidden: true };
@@ -337,7 +367,9 @@ export class Follow {
     const child = known.length === 0 || known.some((a) => isChild(a.born, year, this.childAge));
     const shown = shownName(known[0] ?? p, child, this.children);
     const name = `${shown.first} ${shown.last}`.trim();
-    return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club), country: known[0]?.country ?? p.country };
+    const country = known[0]?.country ?? p.country;
+    const flag = this.showsFlags ? flagOf(country) : "";
+    return { name: name === "" ? null : name, club: known[0]?.club ?? (p.cut ? "" : p.club), country, ...(flag === "" ? {} : { flag }) };
   }
 
   /** The timer has room for only the start of the category's name. */
